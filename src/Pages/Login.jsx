@@ -2,34 +2,33 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const Login = () => {
-    const [username, setUsername] = useState('');
+    const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const navigate = useNavigate();
 
-    const handleLogin =async (e) => {
+    const handleLogin = async (e) => {
         e.preventDefault();
         setError('');
 
         try {
-            const response = await fetch('http://localhost:3001/api/login', {
+            const response = await fetch('/api/auth/login', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify({ username, password })
+                body: JSON.stringify({ email, password })
             });
 
             const data = await response.json();
 
             if (response.ok) {
-
                 localStorage.setItem('user', JSON.stringify(data));
-                setUsername('');
+                setEmail('');
                 setPassword('');
                 navigate('/home');
             } else {
-                setError(data || 'Invalid username or password');
+                setError(data.error || 'Invalid email or password.');
             }
         } catch (err) {
             setError('Server error. Please try again later.');
@@ -41,13 +40,13 @@ const Login = () => {
             <div className='user-login'>
                 <h2>Log In</h2>
                 <form onSubmit={handleLogin} autoComplete="off">
-                    <label>Username</label>
+                    <label>Email</label>
                     <input
-                    placeholder='Username'
-                    type="text"
+                    placeholder='Email'
+                    type="email"
                     autoComplete="off"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     required
                     />
 

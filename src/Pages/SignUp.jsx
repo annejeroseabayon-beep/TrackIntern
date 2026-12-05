@@ -3,20 +3,18 @@ import axios from "axios";
 import { Link } from "react-router-dom";
 
 const Register = () => {
-    const [username, setUsername] = useState('');
+    const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
-    const [age, setAge] = useState('');
 
     const handleSignup = async (e) => {
         e.preventDefault();
         try {
-             const response = await axios.post('http://localhost:3001/api/register', { username, password, age });
-             setUsername('');
+             const response = await axios.post('/api/auth/register', { email, password });
+             setEmail('');
              setPassword('');
-             setAge('');
-             alert('Signup Successful! Your ID: ' + response.data.userId);
+             alert('Signup successful! Your ID: ' + response.data.uid);
         } catch (error) {
-            const message = error.response?.data || error.message || 'Please try again.';
+            const message = error.response?.data?.error || error.message || 'Please try again.';
             alert('Signup Failed: ' + message);
         }
     };
@@ -26,8 +24,8 @@ const Register = () => {
             <div className="user-login">
                 <h2>Sign Up</h2>
                 <form onSubmit={handleSignup} autoComplete="off">
-                    <label>Username</label>
-                    <input type="text" autoComplete="off" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} required />
+                    <label>Email</label>
+                    <input type="email" autoComplete="email" placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} required />
                     <label>Password</label>
                     <input type="password" autoComplete="new-password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} required />
                     <button className='user-btn' type="submit">Sign Up</button>
