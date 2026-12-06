@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import AccountancyInternship, { accountancyInternships } from '../Components/AccountancyInternship';
 import Categories from '../Components/Categories';
 import CEInternship, { civilEngineeringInternships } from '../Components/CEInternship';
@@ -34,6 +35,11 @@ const Home = () => {
                     <span className="jobs-brand__mark" aria-hidden="true">T</span>
                     <span>TrackIntern</span>
                 </a>
+                <nav className="jobs-nav" aria-label="Main navigation">
+                    <Link to="/Home">Internships</Link>
+                    <Link to="/users">People</Link>
+                    <Link to="/attendance">Attendance</Link>
+                </nav>
             </header>
 
             <section className="jobs-hero">

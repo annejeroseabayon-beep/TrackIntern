@@ -1,11 +1,20 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import './UserList.css';
 
-const USERS_API_URL = 'http://localhost:3001/api/users';
+const USERS_API_URL = '/api/users';
 
-const getUserId = (user) => user?.id ?? user?.userId ?? user?._id;
+const getUserId = (user) => user?.uid ?? user?.id ?? user?.userId ?? user?._id;
+
+const getStoredUser = () => {
+    try {
+        return JSON.parse(localStorage.getItem('user') || 'null');
+    } catch {
+        return null;
+    }
+};
 
 const UserList = ({ onSelectUser, selectedUserId }) => {
+    const [currentUser] = useState(getStoredUser);
     const [users, setUsers] = useState([]);
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(true);
@@ -16,15 +25,25 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
         let isMounted = true;
 
         const loadUsers = async () => {
+            if (!currentUser?.idToken) {
+                if (isMounted) {
+                    setError('Log in to view people.');
+                    setLoading(false);
+                }
+                return;
+            }
+
             try {
-                const response = await fetch(USERS_API_URL);
+                const response = await fetch(USERS_API_URL, {
+                    headers: { Authorization: `Bearer ${currentUser.idToken}` },
+                });
                 const data = await response.json();
 
                 if (!response.ok) {
                     throw new Error(
                         typeof data === 'string'
                             ? data
-                            : data?.message || 'Unable to load users.'
+                            : data?.error || data?.message || 'Unable to load users.'
                     );
                 }
 
@@ -52,37 +71,31 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
         return () => {
             isMounted = false;
         };
-    }, []);
+    }, [currentUser]);
 
     useEffect(() => {
         setActiveUserId(selectedUserId ?? null);
     }, [selectedUserId]);
 
     const visibleUsers = useMemo(() => {
-        let currentUser = null;
-        try {
-            currentUser = JSON.parse(localStorage.getItem('user') || 'null');
-        } catch {
-            currentUser = null;
-        }
-
         const currentUserId = getUserId(currentUser);
-        const currentUsername = currentUser?.username?.toLowerCase();
+        const currentEmail = currentUser?.email?.toLowerCase();
         const normalizedSearch = search.trim().toLowerCase();
 
         return users.filter((user) => {
             const userId = getUserId(user);
-            const username = (user?.username || user?.name || '').toLowerCase();
+            const email = (user?.email || '').toLowerCase();
+            const name = (user?.displayName || user?.username || user?.name || user?.email || '').toLowerCase();
             const isCurrentUser =
                 (currentUserId != null && userId != null && String(userId) === String(currentUserId)) ||
-                (currentUsername && username === currentUsername);
+                (currentEmail && email === currentEmail);
 
-            return !isCurrentUser && username.includes(normalizedSearch);
+            return !isCurrentUser && `${name} ${email}`.includes(normalizedSearch);
         });
-    }, [search, users]);
+    }, [currentUser, search, users]);
 
     const handleSelectUser = (user) => {
-        const userId = getUserId(user) ?? user.username;
+        const userId = getUserId(user) ?? user.email;
         setActiveUserId(userId);
         if (onSelectUser) {
             onSelectUser(user);
@@ -105,7 +118,7 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
                 id="user-list-search"
                 className="user-list__search"
                 type="search"
-                placeholder="Search by username"
+                placeholder="Search by name or email"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
             />
@@ -121,8 +134,8 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
             {!loading && !error && visibleUsers.length > 0 && (
                 <ul className="user-list__items">
                     {visibleUsers.map((user, index) => {
-                        const userId = getUserId(user) ?? user.username ?? index;
-                        const username = user.username || user.name || 'Unknown user';
+                        const userId = getUserId(user) ?? user.email ?? index;
+                        const username = user.displayName || user.username || user.name || user.email || 'Unknown user';
                         const isOnline = user.isOnline ?? user.online;
 
                         return (

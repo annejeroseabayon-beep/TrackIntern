@@ -1,0 +1,178 @@
+.attendance-page {
+    min-height: 100vh;
+    color: #172a3a;
+    background: #f5f8f7;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+.attendance-header {
+    min-height: 76px;
+    padding: 0 clamp(20px, 7vw, 104px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #fff;
+    border-bottom: 1px solid #e8efed;
+}
+
+.attendance-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: #173c36;
+    font-size: 19px;
+    font-weight: 750;
+    text-decoration: none;
+}
+
+.attendance-brand__mark {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    background: #187b67;
+    border-radius: 11px;
+    font-size: 17px;
+}
+
+.attendance-header nav,
+.jobs-nav {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+}
+
+.attendance-header nav a,
+.jobs-nav a {
+    color: #526761;
+    font-size: 14px;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.attendance-header nav a:hover,
+.attendance-header nav a[aria-current="page"],
+.jobs-nav a:hover {
+    color: #187b67;
+}
+
+.attendance-content {
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 76px 24px;
+}
+
+.attendance-eyebrow {
+    margin: 0 0 10px;
+    color: #388571;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+}
+
+.attendance-content h1 {
+    margin: 0;
+    color: #173c36;
+    font-size: clamp(32px, 5vw, 44px);
+    letter-spacing: -1px;
+}
+
+.attendance-description {
+    margin: 12px 0 28px;
+    color: #687a77;
+    line-height: 1.6;
+}
+
+.attendance-card {
+    padding: 28px;
+    background: #fff;
+    border: 1px solid #e2ebe7;
+    border-radius: 14px;
+    box-shadow: 0 5px 16px rgba(27, 61, 52, 0.035);
+}
+
+.attendance-user {
+    margin-top: 0;
+    color: #526761;
+    font-size: 14px;
+}
+
+.attendance-button,
+.attendance-login {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    justify-content: center;
+    margin-top: 10px;
+    padding: 0 18px;
+    color: #fff;
+    background: #187b67;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.attendance-button:hover:not(:disabled),
+.attendance-login:hover {
+    background: #126653;
+}
+
+.attendance-button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+.attendance-confirmation {
+    text-align: center;
+}
+
+.attendance-check {
+    width: 46px;
+    height: 46px;
+    display: grid;
+    place-items: center;
+    margin: 8px auto 14px;
+    color: #187b67;
+    background: #e8f4ef;
+    border-radius: 50%;
+    font-size: 24px;
+}
+
+.attendance-confirmation h2 {
+    margin: 0;
+    color: #173c36;
+    font-size: 22px;
+}
+
+.attendance-confirmation p {
+    color: #687a77;
+    line-height: 1.6;
+}
+
+.attendance-error {
+    color: #a72e2e;
+    font-size: 14px;
+}
+
+@media (max-width: 480px) {
+    .attendance-header {
+        min-height: 66px;
+    }
+
+    .attendance-header nav,
+    .jobs-nav {
+        gap: 12px;
+    }
+
+    .attendance-content {
+        padding: 48px 18px;
+    }
+
+    .attendance-card {
+        padding: 22px;
+    }
+}

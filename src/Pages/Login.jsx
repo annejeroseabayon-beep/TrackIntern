@@ -2,17 +2,41 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const Login = () => {
-    const [email, setEmail] = useState('');
+    const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
+    const [error, setError] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const navigate = useNavigate();
 
-    const handleLogin = (e) => {
+    const handleLogin = async (e) => {
         e.preventDefault();
+        setError('');
+        setIsSubmitting(true);
 
-        localStorage.setItem('user', JSON.stringify({ username: username.trim() }));
-        setUsername('');
-        setPassword('');
-        navigate('/home');
+        try {
+            const response = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: username.trim(), password }),
+            });
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data?.error || 'Unable to log in. Please try again.');
+            }
+
+            localStorage.setItem('user', JSON.stringify({
+                uid: data.uid,
+                email: data.email,
+                role: data.role,
+                idToken: data.idToken,
+            }));
+            navigate('/home');
+        } catch (loginError) {
+            setError(loginError.message || 'Unable to log in. Please try again.');
+        } finally {
+            setIsSubmitting(false);
+        }
     };
 
     return (
@@ -22,12 +46,12 @@ const Login = () => {
                 <form onSubmit={handleLogin} autoComplete="off">
                     <label>Email</label>
                     <input
-                    placeholder='Email'
-                    type="email"
-                    autoComplete="off"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
+                        placeholder='Username'
+                        type="username"
+                        autoComplete="username"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        required
                     />
 
                     <label>Password</label>
@@ -40,8 +64,11 @@ const Login = () => {
                     required
                     />
 
-                    <button className='user-btn' type="submit">Log In</button>
+                    <button className='user-btn' type="submit" disabled={isSubmitting}>
+                        {isSubmitting ? 'Logging in...' : 'Log In'}
+                    </button>
                 </form>
+                {error && <p role="alert">{error}</p>}
 
                 <button className='back'
                     onClick={() => navigate("/SignUp")}>Dont have an account yet?<br></br> Sign up here!!!</button>

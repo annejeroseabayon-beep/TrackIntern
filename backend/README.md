@@ -13,12 +13,16 @@ This backend uses Firebase Authentication for password storage and sign-in, and 
 7. Start the API with `npm --prefix backend start`, then start the React app in a second terminal with `npm start`. The React development server proxies `/api` requests to the API on port `3001`.
 
 The service account key and `.env` must not be committed or exposed to the browser.
+Attendance records are stored in the `attendance` collection under a user-and-date document ID; only authenticated users can create or read their own daily check-in through the API.
 
 ## Endpoints
 
 - `POST /api/auth/register` — JSON `{ "email": "...", "password": "...", "displayName": "..." }`. Creates a regular user and profile.
 - `POST /api/auth/login` — JSON `{ "email": "...", "password": "..." }`. Returns Firebase ID and refresh tokens plus the account role.
 - `GET /api/auth/me` — requires `Authorization: Bearer <idToken>`. Returns the signed-in user's profile and role.
+- `GET /api/users` — requires `Authorization: Bearer <idToken>`. Lists other registered users with their email and display name.
+- `GET /api/attendance/today` — requires `Authorization: Bearer <idToken>`. Returns whether the signed-in user has checked in for the current UTC date.
+- `POST /api/attendance/check-in` — requires `Authorization: Bearer <idToken>`. Registers the signed-in user's check-in once per UTC date; repeats return the original check-in.
 
 Public registration always creates a `user`; it cannot choose an admin role. To grant admin privileges, first register the account, then run `npm run set-admin -- admin@example.com` from this folder using the configured service account. Admin claims are included after the account signs in again.
 

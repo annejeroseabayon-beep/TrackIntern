@@ -24,6 +24,24 @@ function isValidEmail(email) {
   return typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
+async function requireAuthenticatedUser(req, res, next) {
+  const authorization = req.get("authorization") || "";
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
+  if (!match) {
+    return res.status(401).json({ error: "A bearer ID token is required." });
+  }
+
+  try {
+    req.authenticatedUser = await admin.auth().verifyIdToken(match[1]);
+    return next();
+  } catch (error) {
+    if (error.code === "auth/argument-error" || error.code === "auth/id-token-expired" || error.code === "auth/invalid-id-token") {
+      return res.status(401).json({ error: "Invalid or expired ID token." });
+    }
+    return next(error);
+  }
+}
+
 function getPublicError(error) {
   if (error.code === "auth/email-already-exists") {
     return { status: 409, message: "An account with that email already exists." };
@@ -147,6 +165,80 @@ app.get("/api/auth/me", async (req, res, next) => {
   } catch (error) {
     if (error.code === "auth/argument-error" || error.code === "auth/id-token-expired" || error.code === "auth/invalid-id-token") {
       return res.status(401).json({ error: "Invalid or expired ID token." });
+    }
+    return next(error);
+  }
+});
+
+app.get("/api/users", requireAuthenticatedUser, async (req, res, next) => {
+  try {
+    const usersSnapshot = await db.collection("users").get();
+    const users = usersSnapshot.docs
+      .filter((userDocument) => userDocument.id !== req.authenticatedUser.uid)
+      .map((userDocument) => {
+        const profile = userDocument.data();
+        return {
+          uid: userDocument.id,
+          email: profile.email || "",
+          displayName: profile.displayName || "",
+        };
+      });
+
+    return res.json({ users });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.get("/api/attendance/today", requireAuthenticatedUser, async (req, res, next) => {
+  const date = new Date().toISOString().slice(0, 10);
+  const attendanceRef = db.collection("attendance").doc(`${req.authenticatedUser.uid}_${date}`);
+
+  try {
+    const attendanceSnapshot = await attendanceRef.get();
+    if (!attendanceSnapshot.exists) {
+      return res.json({ date, checkedIn: false, checkedInAt: null });
+    }
+
+    const attendance = attendanceSnapshot.data();
+    return res.json({
+      date,
+      checkedIn: true,
+      checkedInAt: attendance.checkedInAt.toDate().toISOString(),
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+app.post("/api/attendance/check-in", requireAuthenticatedUser, async (req, res, next) => {
+  const date = new Date().toISOString().slice(0, 10);
+  const attendanceRef = db.collection("attendance").doc(`${req.authenticatedUser.uid}_${date}`);
+  const checkedInAt = admin.firestore.Timestamp.now();
+
+  try {
+    await attendanceRef.create({
+      uid: req.authenticatedUser.uid,
+      date,
+      checkedInAt,
+    });
+
+    return res.status(201).json({
+      date,
+      checkedIn: true,
+      alreadyCheckedIn: false,
+      checkedInAt: checkedInAt.toDate().toISOString(),
+    });
+  } catch (error) {
+    if (error.code === 6 || error.code === "already-exists") {
+      const attendanceSnapshot = await attendanceRef.get();
+      const attendance = attendanceSnapshot.data();
+      return res.json({
+        date,
+        checkedIn: true,
+        alreadyCheckedIn: true,
+        checkedInAt: attendance.checkedInAt.toDate().toISOString(),
+      });
     }
     return next(error);
   }

@@ -36,6 +36,40 @@
     font-size: 17px;
 }
 
+.jobs-nav {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+}
+
+.jobs-nav a {
+    color: #526761;
+    font-size: 14px;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.jobs-nav a:hover {
+    color: #187b67;
+}
+
+.people-content {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 46px 28px 60px;
+}
+
+.people-content h1 {
+    margin: 0;
+    color: #173c36;
+    font-size: clamp(26px, 3vw, 34px);
+}
+
+.people-content > p:not(.jobs-eyebrow) {
+    margin: 10px 0 24px;
+    color: #687a77;
+}
+
 .jobs-header__label {
     color: #687a77;
     font-size: 14px;
