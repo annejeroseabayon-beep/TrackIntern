@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const Login = () => {
-    const [username, setUsername] = useState('');
+    const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const navigate = useNavigate();
 
@@ -20,13 +20,13 @@ const Login = () => {
             <div className='user-login'>
                 <h2>Log In</h2>
                 <form onSubmit={handleLogin} autoComplete="off">
-                    <label>Username</label>
+                    <label>Email</label>
                     <input
-                    placeholder='Username'
-                    type="text"
+                    placeholder='Email'
+                    type="email"
                     autoComplete="off"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     required
                     />
 
