@@ -5,33 +5,39 @@ const Login = () => {
     const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
     const navigate = useNavigate();
 
     const handleLogin = async (e) => {
         e.preventDefault();
         setError('');
+        setIsSubmitting(true);
 
         try {
             const response = await fetch('/api/auth/login', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({ username, password })
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username: username.trim(), password }),
             });
-
             const data = await response.json();
 
-            if (response.ok) {
-                localStorage.setItem('user', JSON.stringify(data));
-                setUsername('');
-                setPassword('');
-                navigate('/home');
-            } else {
-                setError(data.error || 'Invalid username or password.');
+            if (!response.ok) {
+                throw new Error(data?.error || 'Unable to log in. Please try again.');
             }
-        } catch (err) {
-            setError('Server error. Please try again later.');
+
+            localStorage.setItem('user', JSON.stringify({
+                uid: data.uid,
+                username: data.username,
+                displayName: data.displayName,
+                role: data.role,
+            }));
+            setUsername('');
+            setPassword('');
+            navigate('/home');
+        } catch (loginError) {
+            setError(loginError.message || 'Unable to log in. Please try again.');
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -42,28 +48,29 @@ const Login = () => {
                 <form onSubmit={handleLogin} autoComplete="off">
                     <label>Username</label>
                     <input
-                    placeholder='Username'
-                    type="text"
-                    autoComplete="username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    required
+                        placeholder='Username'
+                        type="text"
+                        autoComplete="username"
+                        value={username}
+                        onChange={(e) => setUsername(e.target.value)}
+                        required
                     />
 
                     <label>Password</label>
                     <input
-                    placeholder='password'
-                    type="password"
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
+                        placeholder='password'
+                        type="password"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        required
                     />
 
-                    <button className='user-btn' type="submit">Log In</button>
+                    <button className='user-btn' type="submit" disabled={isSubmitting}>
+                        {isSubmitting ? 'Logging in...' : 'Log In'}
+                    </button>
                 </form>
-
-                {error && <p style={{ color: 'red' }}>{error}</p>}
+                {error && <p role="alert">{error}</p>}
 
                 <button className='back'
                     onClick={() => navigate("/SignUp")}>Dont have an account yet?<br></br> Sign up here!!!</button>
