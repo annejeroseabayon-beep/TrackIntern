@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const Login = () => {
-    const [email, setEmail] = useState('');
+    const [username, setUsername] = useState('');
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const navigate = useNavigate();
@@ -17,18 +17,18 @@ const Login = () => {
                 headers: {
                     'Content-Type': 'application/json'
                 },
-                body: JSON.stringify({ email, password })
+                body: JSON.stringify({ username, password })
             });
 
             const data = await response.json();
 
             if (response.ok) {
                 localStorage.setItem('user', JSON.stringify(data));
-                setEmail('');
+                setUsername('');
                 setPassword('');
                 navigate('/home');
             } else {
-                setError(data.error || 'Invalid email or password.');
+                setError(data.error || 'Invalid username or password.');
             }
         } catch (err) {
             setError('Server error. Please try again later.');
@@ -40,13 +40,13 @@ const Login = () => {
             <div className='user-login'>
                 <h2>Log In</h2>
                 <form onSubmit={handleLogin} autoComplete="off">
-                    <label>Email</label>
+                    <label>Username</label>
                     <input
-                    placeholder='Email'
-                    type="email"
-                    autoComplete="off"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder='Username'
+                    type="text"
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
                     required
                     />
 

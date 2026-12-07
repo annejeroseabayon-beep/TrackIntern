@@ -1,27 +1,72 @@
 # TrackIntern backend
 
-This backend uses Firebase Authentication for password storage and sign-in, and Cloud Firestore for user profiles. Passwords are never stored in Firestore. User profiles live in the `users` collection, keyed by Firebase Authentication UID, with `email`, `displayName`, `role`, and `createdAt` fields.
+The API uses a local SQLite database for accounts and application data. Passwords are hashed with Node.js `scrypt`; access and refresh tokens are random, and only their hashes are stored. The backend does not require Firebase.
 
 ## Setup
 
-1. Create a Firebase project and enable **Authentication > Email/Password**.
-2. Create a Cloud Firestore database in that project.
-3. Create a service account for the backend and keep its JSON key private.
-4. Copy `.env.example` to `.env`, then set `FIREBASE_PROJECT_ID`, `FIREBASE_WEB_API_KEY`, and `GOOGLE_APPLICATION_CREDENTIALS` to your project values and service-account file path. Keep the API on port `3001` while the React development server uses port `3000`.
-5. Deploy `firestore.rules` to the project so clients cannot read or modify profiles directly.
-6. Install dependencies with `npm install --prefix backend` (Node.js 18 or newer).
-7. Start the API with `npm --prefix backend start`, then start the React app in a second terminal with `npm start`. The React development server proxies `/api` requests to the API on port `3001`.
+Requirements: Node.js 22.13 or newer. The backend uses Node's built-in `node:sqlite` driver.
 
-The service account key and `.env` must not be committed or exposed to the browser.
+1. Copy `.env.example` to `.env` if you need to change the defaults.
+2. `SQLITE_DATABASE_PATH` selects the SQLite database file. By default, the backend creates `backend/data/trackintern.sqlite`.
+3. Install dependencies with `npm install --prefix backend`.
+4. Start the API with `npm --prefix backend start`, then start the React app in a second terminal with `npm start`.
 
-## Endpoints
+The SQLite database, backups, and `.env` are local data/configuration and should not be committed. SQLite uses WAL mode and coordinates concurrent connections to the same database file. While the API is running, it creates a daily backup at local midnight and retains the latest seven dated backups. `SQLITE_BACKUP_DIR` changes the default `backend/backups` folder. The automatic schedule pauses while the backend is stopped.
 
-- `POST /api/auth/register` — JSON `{ "email": "...", "password": "...", "displayName": "..." }`. Creates a regular user and profile.
-- `POST /api/auth/login` — JSON `{ "email": "...", "password": "..." }`. Returns Firebase ID and refresh tokens plus the account role.
-- `GET /api/auth/me` — requires `Authorization: Bearer <idToken>`. Returns the signed-in user's profile and role.
+To grant administrator access, first register the account, then run `npm --prefix backend run set-admin -- username`.
 
-Public registration always creates a `user`; it cannot choose an admin role. To grant admin privileges, first register the account, then run `npm run set-admin -- admin@example.com` from this folder using the configured service account. Admin claims are included after the account signs in again.
+To make a consistent database backup without overwriting an existing file, run `npm --prefix backend run backup -- C:\backups\trackintern.sqlite`.
 
-## Firestore security
+## Authentication
 
-Keep profile access on the backend, which uses the privileged Admin SDK. The included rules deny direct client access to profile documents; do not rely on the profile's `role` field for authorization. Admin-only API actions should verify the ID token and check the `role` custom claim on the server.
+- `POST /api/auth/register` — JSON `{ "username": "...", "password": "...", "displayName": "..." }`. Creates a regular user and profile. Usernames are 3-30 letters, numbers, periods, underscores, or hyphens; uniqueness is case-insensitive. Passwords must be at least 8 characters.
+- `POST /api/auth/login` — JSON `{ "username": "...", "password": "..." }`. Sets HttpOnly access and refresh cookies and returns the account profile.
+- `POST /api/auth/refresh` — rotates the HttpOnly cookies using the refresh cookie.
+- `POST /api/auth/logout` — revokes the current session and clears authentication cookies.
+- `GET /api/auth/me` — requires the access cookie. Returns the current user's profile.
+- `GET /api/users` — administrator only; lists up to 100 profiles (`?limit=50`).
+- `GET /api/users/:uid` — user may read their own profile; administrators may read any profile.
+- `PATCH /api/users/:uid` — user may update their own `displayName`; administrators may update any profile's `displayName`.
+
+Public registration always creates a regular `user`; callers cannot assign roles. Browser authentication cookies are `HttpOnly` and `SameSite=Strict`, and are marked `Secure` in production. Registration, login, and refresh endpoints are rate-limited.
+
+## Categories and internships
+
+All routes require the access cookie. Regular signed-in users can list categories and view open internships. Only administrators can create, edit, close, or delete categories and internships, and view closed listings.
+
+- `GET /api/categories` — list categories (`?limit=50`).
+- `POST /api/categories` — administrator; JSON `{ "name": "...", "description": "..." }`.
+- `PATCH /api/categories/:id` — administrator; update `name` and/or `description`.
+- `DELETE /api/categories/:id` — administrator; returns `409` if internships still reference the category.
+- `GET /api/internships` — list open internships. Administrators may pass `?status=open`, `?status=closed`, or `?status=all`; either role may filter by `categoryId` and set `limit`.
+- `GET /api/internships/:id` — view a listing; regular users can only view open listings.
+- `POST /api/internships` — administrator; requires `title`, `organization`, `categoryId`, and `description`. Optional fields: `location`, `requirements` (string array), `applicationUrl` (HTTP/HTTPS), `deadline` (`YYYY-MM-DD`), and `status` (`open` or `closed`).
+- `PATCH /api/internships/:id` — administrator; update supplied listing fields.
+- `DELETE /api/internships/:id` — administrator.
+
+## Attendance
+
+All routes require an access token. Administrators manage all attendance records; regular users can only read their own.
+
+- `GET /api/attendance` — list records; administrators may filter by `userId`, all users may filter by `date` (`YYYY-MM-DD`), and either may set `limit`.
+- `GET /api/attendance/:id` — read a record if authorized.
+- `POST /api/attendance` — administrator; JSON `{ "userId": "...", "date": "YYYY-MM-DD", "status": "present|absent|late|excused", "note": "..." }`. A user can have one record per date; duplicates return `409`. Status defaults to `present`.
+- `PATCH /api/attendance/:id` — administrator; update `status` and/or `note`. The user and date are immutable.
+- `DELETE /api/attendance/:id` — administrator.
+
+## Direct messaging
+
+All routes require an access token. Conversations are one-to-one, and only the two participants can read or send messages.
+
+- `GET /api/conversations` — list the current user's conversations (`?limit=50`).
+- `POST /api/conversations` — start or retrieve a conversation; JSON `{ "recipientUid": "..." }`.
+- `GET /api/conversations/:id/messages` — list the most recent messages (`?limit=50`).
+- `POST /api/conversations/:id/messages` — send a message; JSON `{ "text": "..." }`.
+
+The database stores users, categories, internships, attendance, conversations, messages, and token sessions. Roles are read from the database, never from client-supplied values. The API accepts JSON request bodies up to 20 KB; list endpoints accept `limit` values from 1 to 100. `/api/health` is a liveness check.
+
+Existing Firebase accounts and records are not imported. Existing SQLite email accounts are migrated by using the email's local part as the username; duplicates receive a numeric suffix. Administrator roles are preserved.
+
+## Tests
+
+Run the backend's built-in Node.js tests with `npm --prefix backend test`.

@@ -1,35 +1,24 @@
 require("dotenv").config();
 
-const admin = require("firebase-admin");
+const { openDatabase } = require("../database");
 
 async function main() {
-  const email = process.argv[2];
-  if (!email) {
-    throw new Error("Usage: npm run set-admin -- user@example.com");
-  }
-  if (!process.env.FIREBASE_PROJECT_ID) {
-    throw new Error("FIREBASE_PROJECT_ID must be set in the environment.");
+  const username = process.argv[2];
+  if (!username) {
+    throw new Error("Usage: npm run set-admin -- username");
   }
 
-  admin.initializeApp({
-    credential: admin.credential.applicationDefault(),
-    projectId: process.env.FIREBASE_PROJECT_ID,
-  });
-
-  const user = await admin.auth().getUserByEmail(email);
-  await admin.auth().setCustomUserClaims(user.uid, { role: "admin" });
-
-  const profile = await admin.firestore().collection("users").doc(user.uid);
-  await profile.set(
-    {
-      email: user.email,
-      displayName: user.displayName || "",
-      role: "admin",
-    },
-    { merge: true }
-  );
-
-  console.log(`Admin role assigned to ${user.email}. They must sign in again to receive updated claims.`);
+  const db = await openDatabase();
+  try {
+    const result = db.prepare("UPDATE users SET role = 'admin', updated_at = ? WHERE username = ? COLLATE NOCASE")
+      .run(new Date().toISOString(), username.trim());
+    if (result.changes === 0) {
+      throw new Error(`No account found for ${username}. Register the account before assigning administrator access.`);
+    }
+    console.log(`Administrator role assigned to ${username.trim()}.`);
+  } finally {
+    db.close();
+  }
 }
 
 main().catch((error) => {
