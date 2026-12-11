@@ -1,0 +1,51 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {
+  isValidDate,
+  parseLimit,
+  validateAttendance,
+  validateCategory,
+  validateInternship,
+  validateMessage,
+} = require("../validation");
+
+test("validates real calendar dates rather than only date-shaped strings", () => {
+  assert.equal(isValidDate("2026-02-28"), true);
+  assert.equal(isValidDate("2026-02-30"), false);
+  assert.equal(isValidDate("26-02-28"), false);
+});
+
+test("rejects unknown category fields and empty category patches", () => {
+  assert.match(validateCategory({ name: "IT", role: "admin" }).error, /Unknown field/);
+  assert.match(validateCategory({}, true).error, /At least one/);
+  assert.deepEqual(validateCategory({ name: "  IT  " }).value, { name: "IT" });
+});
+
+test("validates internship URLs, deadlines, statuses, and empty patches", () => {
+  const valid = {
+    title: "Software Intern",
+    organization: "Example Co",
+    categoryId: "it",
+    description: "Help build software.",
+  };
+  assert.equal(validateInternship(valid).value.status, "open");
+  assert.match(validateInternship({ ...valid, applicationUrl: "javascript:alert(1)" }).error, /HTTP or HTTPS/);
+  assert.match(validateInternship({ ...valid, deadline: "2026-02-30" }).error, /YYYY-MM-DD/);
+  assert.match(validateInternship({}, true).error, /At least one/);
+});
+
+test("requires a user, real date, and allowed status for attendance", () => {
+  assert.deepEqual(
+    validateAttendance({ userId: "uid-1", date: "2026-12-06" }).value.status,
+    "present"
+  );
+  assert.match(validateAttendance({ userId: "uid-1", date: "2026-12-06", status: "remote" }).error, /status/);
+  assert.match(validateAttendance({ userId: "uid-1", date: "2026-02-30" }).error, /YYYY-MM-DD/);
+});
+
+test("limits message content and pagination bounds", () => {
+  assert.equal(validateMessage({ text: " Hello " }).value.text, "Hello");
+  assert.match(validateMessage({ text: " " }).error, /text/);
+  assert.equal(parseLimit("100").value, 100);
+  assert.match(parseLimit("101").error, /between 1 and 100/);
+});
