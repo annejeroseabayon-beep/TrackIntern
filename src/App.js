@@ -7,6 +7,8 @@ import SignUp from './Pages/SignUp'
 import Login from './Pages/Login'
 import Attendance from './Components/Attendance'
 import Users from './Pages/Users'
+import Inbox from './Pages/Inbox'
+import Profile from './Pages/Profile'
 
 function App() {
   return (
@@ -16,6 +18,7 @@ function App() {
         <Route path="/SignUp" element={<SignUp />} />
         <Route path="/attendance" element={<Attendance />} />
         <Route path="/users" element={<Users />} />
+        <Route path="/inbox" element={<Inbox />} />
         <Route path="/" element={<Login />} />
       </Routes>
     </Router>

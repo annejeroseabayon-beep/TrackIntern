@@ -36,7 +36,7 @@ function Attendance() {
 
   
   const selectDay = (day) => {
-    const date = ${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")};
+    const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
     setSelectedDate(date);
     setProof(null);
@@ -108,7 +108,7 @@ function Attendance() {
           {Array.from({ length: daysInMonth }, (_, index) => {
             const day = index + 1;
 
-            const date = ${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")};
+            const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
             return (
               <div

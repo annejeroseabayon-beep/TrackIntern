@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { apiFetch } from '../api';
 import './UserList.css';
 
-const USERS_API_URL = '/api/users';
+const USERS_API_URL = '/api/directory';
 
 const getUserId = (user) => user?.uid ?? user?.id ?? user?.userId ?? user?._id;
 
@@ -25,7 +26,7 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
         let isMounted = true;
 
         const loadUsers = async () => {
-            if (!currentUser?.idToken) {
+            if (!currentUser?.uid) {
                 if (isMounted) {
                     setError('Log in to view people.');
                     setLoading(false);
@@ -34,9 +35,7 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
             }
 
             try {
-                const response = await fetch(USERS_API_URL, {
-                    headers: { Authorization: `Bearer ${currentUser.idToken}` },
-                });
+                const response = await apiFetch(USERS_API_URL);
                 const data = await response.json();
 
                 if (!response.ok) {

@@ -336,6 +336,19 @@ function createApp({ db }) {
     return res.json({ users });
   });
 
+  app.get("/api/directory", requireAuth, (req, res) => {
+    const limit = readLimit(req, res);
+    if (limit === null) return;
+    const users = db.prepare(`
+      SELECT id AS uid, username, display_name AS displayName
+      FROM users
+      WHERE id <> ?
+      ORDER BY username
+      LIMIT ?
+    `).all(req.user.uid, limit);
+    return res.json({ users });
+  });
+
   app.get("/api/users/:uid", requireAuth, (req, res) => {
     if (req.user.uid !== req.params.uid && req.user.role !== "admin") {
       return res.status(403).json({ error: "You may only view your own profile." });

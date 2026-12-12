@@ -143,6 +143,21 @@ test("rejects unauthenticated and non-admin access to administrator routes", asy
   assert.equal(forbidden.status, 403);
 });
 
+test("provides an authenticated public directory without exposing admin-only fields", async () => {
+  const missing = await fetch(`${baseUrl}/api/directory`);
+  assert.equal(missing.status, 401);
+
+  const response = await fetch(`${baseUrl}/api/directory`, {
+    headers: { Cookie: user.cookieHeader },
+  });
+  assert.equal(response.status, 200);
+  const { users } = await response.json();
+  assert.deepEqual(users.map(({ username }) => username), ["admin", "outsider"]);
+  assert.ok(users.every((entry) => (
+    Object.keys(entry).sort().join(",") === "displayName,uid,username"
+  )));
+});
+
 test("stores categories and internships in SQLite while enforcing listing permissions", async () => {
   const createdCategory = await postJson("/api/categories", {
     name: "Information Technology",
