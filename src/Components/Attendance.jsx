@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import LogoutButton from "./LogoutButton";
 import "./Attendance.css";
 
 function Attendance() {
@@ -79,6 +81,14 @@ function Attendance() {
 
   return (
     <div className="attendance-container">
+      <header className="attendance-header">
+        <Link className="attendance-brand" to="/Home">TrackIntern</Link>
+        <nav className="attendance-nav" aria-label="Main navigation">
+          <Link to="/Home">Internships</Link>
+          <Link to="/users">People</Link>
+          <LogoutButton className="attendance-logout" />
+        </nav>
+      </header>
 
       <h2>My Attendance</h2>
 

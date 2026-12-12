@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import UserList from '../Components/UserList';
+import LogoutButton from '../Components/LogoutButton';
 import './Home.css';
 
 const Users = () => (
@@ -14,6 +15,7 @@ const Users = () => (
                 <Link to="/Home">Internships</Link>
                 <Link to="/users" aria-current="page">People</Link>
                 <Link to="/attendance">Attendance</Link>
+                <LogoutButton className="jobs-logout" />
             </nav>
         </header>
 

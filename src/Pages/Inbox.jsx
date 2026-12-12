@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import Messages from "../Components/Messaging";
+import LogoutButton from "../Components/LogoutButton";
 import { apiFetch } from "../api";
+import "./Home.css";
 
 function getStoredUser() {
   try {
@@ -71,46 +74,61 @@ export default function Inbox() {
   }
 
   return (
-    <main>
-      <h2>Inbox</h2>
-      {loading && <p role="status">Loading inbox...</p>}
-      {!loading && error && <p role="alert">{error}</p>}
-      {!loading && !error && conversations.length === 0 && (
-        <p>Your inbox is empty.</p>
-      )}
-      {!loading &&
-        !error &&
-        conversations.map((conversation) => {
-          const otherUserId = conversation.participants?.find(
-            (participantId) => participantId !== user.uid
-          );
-          const username = otherUserId || "Unknown user";
+    <main className="jobs-page">
+      <header className="jobs-header">
+        <Link className="jobs-brand" to="/Home" aria-label="TrackIntern home">
+          <span className="jobs-brand__mark" aria-hidden="true">T</span>
+          <span>TrackIntern</span>
+        </Link>
+        <nav className="jobs-nav" aria-label="Main navigation">
+          <Link to="/Home">Internships</Link>
+          <Link to="/users">People</Link>
+          <Link to="/attendance">Attendance</Link>
+          <LogoutButton className="jobs-logout" />
+        </nav>
+      </header>
 
-          return (
-            <button
-              key={conversation.id}
-              type="button"
-              onClick={() =>
-                setSelectedConversation({
-                  id: conversation.id,
-                  otherUser: { userId: otherUserId, username },
-                })
-              }
-              style={{
-                display: "block",
-                width: "100%",
-                border: "1px solid gray",
-                padding: "15px",
-                marginBottom: "10px",
-                textAlign: "left",
-                cursor: "pointer",
-              }}
-            >
-              <strong>{username}</strong>
-              <p>{conversation.lastMessageText || "No messages yet."}</p>
-            </button>
-          );
-        })}
+      <section className="people-content">
+        <h2>Inbox</h2>
+        {loading && <p role="status">Loading inbox...</p>}
+        {!loading && error && <p role="alert">{error}</p>}
+        {!loading && !error && conversations.length === 0 && (
+          <p>Your inbox is empty.</p>
+        )}
+        {!loading &&
+          !error &&
+          conversations.map((conversation) => {
+            const otherUserId = conversation.participants?.find(
+              (participantId) => participantId !== user.uid
+            );
+            const username = otherUserId || "Unknown user";
+
+            return (
+              <button
+                key={conversation.id}
+                type="button"
+                onClick={() =>
+                  setSelectedConversation({
+                    id: conversation.id,
+                    otherUser: { userId: otherUserId, username },
+                  })
+                }
+                style={{
+                  display: "block",
+                  width: "100%",
+                  border: "1px solid gray",
+                  padding: "15px",
+                  marginBottom: "10px",
+                  textAlign: "left",
+                  cursor: "pointer",
+                }}
+              >
+                <strong>{username}</strong>
+                <p>{conversation.lastMessageText || "No messages yet."}</p>
+              </button>
+            );
+          })}
+      </section>
     </main>
   );
 }

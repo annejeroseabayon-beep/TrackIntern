@@ -6,6 +6,7 @@ import CEInternship, { civilEngineeringInternships } from '../Components/CEInter
 import HmInternship, { hospitalityInternships } from '../Components/HmInternship';
 import ItInternship, { itInternships } from '../Components/ItInternship';
 import { filterInternships } from '../Components/InternshipListings';
+import LogoutButton from '../Components/LogoutButton';
 import './Home.css';
 
 const courses = [
@@ -39,6 +40,7 @@ const Home = () => {
                     <Link to="/Home">Internships</Link>
                     <Link to="/users">People</Link>
                     <Link to="/attendance">Attendance</Link>
+                    <LogoutButton className="jobs-logout" />
                 </nav>
             </header>
 

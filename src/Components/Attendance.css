@@ -1,0 +1,49 @@
+.attendance-header {
+  width: 100%;
+  min-height: 76px;
+  box-sizing: border-box;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+  border-bottom: 1px solid #e8efed;
+}
+
+.attendance-brand,
+.attendance-nav a {
+  color: #173c36;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.attendance-nav {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.attendance-nav a {
+  color: #526761;
+  font-size: 14px;
+}
+
+.attendance-logout,
+.jobs-logout {
+  border: 1px solid #cbd9d5;
+  border-radius: 8px;
+  color: #173c36;
+  background: #fff;
+  padding: 9px 13px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.attendance-logout:hover,
+.jobs-logout:hover {
+  border-color: #187b67;
+  color: #187b67;
+  background: #f3f8f6;
+}
