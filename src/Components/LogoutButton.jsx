@@ -12,6 +12,7 @@ function LogoutButton({ className = "" }) {
             });
         } finally {
             localStorage.removeItem("user");
+            localStorage.removeItem("selectedCourse");
             navigate("/", { replace: true });
         }
     };

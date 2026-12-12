@@ -18,7 +18,9 @@ const courses = [
 
 const Home = () => {
     const [search, setSearch] = useState('');
-    const [category, setCategory] = useState('All fields');
+    const [category, setCategory] = useState(
+        () => localStorage.getItem("selectedCourse") || 'All fields'
+    );
 
     const visibleCourses = useMemo(
         () => courses.filter((course) => category === 'All fields' || course.category === category),

@@ -1,0 +1,125 @@
+.course-landing {
+    min-height: 100vh;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    padding: 40px 20px;
+    background:
+        radial-gradient(circle at 85% 15%, rgba(112, 189, 169, 0.24), transparent 28%),
+        #edf4f1;
+    color: #172a3a;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+.course-landing__panel {
+    width: min(640px, 100%);
+    box-sizing: border-box;
+    padding: 34px;
+    background: #fff;
+    border: 1px solid #dfe9e5;
+    border-radius: 22px;
+    box-shadow: 0 20px 60px rgba(23, 60, 54, 0.12);
+}
+
+.course-landing__brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: #173c36;
+    font-size: 19px;
+    font-weight: 750;
+    text-decoration: none;
+}
+
+.course-landing__mark {
+    width: 34px;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    background: #187b67;
+    border-radius: 11px;
+}
+
+.course-landing__intro {
+    margin: 38px 0 24px;
+}
+
+.course-landing__eyebrow {
+    margin: 0 0 8px;
+    color: #3b9c84;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+}
+
+.course-landing__intro h1 {
+    margin: 0;
+    color: #173c36;
+    font-size: clamp(30px, 5vw, 42px);
+}
+
+.course-landing__intro > p:last-child {
+    margin: 10px 0 0;
+    color: #687a77;
+    line-height: 1.55;
+}
+
+.course-landing__options {
+    display: grid;
+    gap: 10px;
+}
+
+.course-landing__option {
+    width: 100%;
+    min-height: 64px;
+    box-sizing: border-box;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: #263d36;
+    background: #fff;
+    border: 1px solid #dfe9e5;
+    border-radius: 12px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 700;
+    text-align: left;
+}
+
+.course-landing__option:hover,
+.course-landing__option.is-selected {
+    border-color: #187b67;
+    background: #f3f8f6;
+}
+
+.course-landing__option.is-selected {
+    box-shadow: inset 0 0 0 1px #187b67;
+}
+
+.course-landing__arrow {
+    color: #187b67;
+    font-size: 30px;
+    line-height: 1;
+}
+
+.course-landing__continue {
+    width: 100%;
+    min-height: 52px;
+    margin-top: 16px;
+    border: 0;
+    border-radius: 10px;
+    color: #fff;
+    background: #187b67;
+    cursor: pointer;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 800;
+}
+
+.course-landing__continue:disabled {
+    background: #b8c7c2;
+    cursor: not-allowed;
+}
