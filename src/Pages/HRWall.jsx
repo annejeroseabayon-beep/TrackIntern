@@ -1,8 +1,8 @@
 
 import React, { useState } from "react";
 
-import HRNavbar from "../../components/HR/HRNavbar";
-import HRSidebar from "../../components/HR/HRSidebar";
+import HRNavbar from "../Components/HRNavBar";
+import HRSidebar from "../Components/HRSideBar";
 
 import HRDashboardPage from "./HRDashboardPage";
 import HRApplicantsPage from "./HRApplicantsPage";

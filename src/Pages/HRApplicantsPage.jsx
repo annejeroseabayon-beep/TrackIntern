@@ -1,6 +1,6 @@
 
 import React from "react";
-import HRApplicants from "../../components/HR/HRApplicants";
+import HRApplicants from "../Components/HRApplicants";
 
 function HRApplicantsPage() {
   return (

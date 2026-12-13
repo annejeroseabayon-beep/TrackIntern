@@ -1,6 +1,6 @@
 
 import React from "react";
-import HRProfile from "../../components/HR/HRProfile";
+import HRProfile from "../Components/HRProfile";
 
 function HRProfilePage() {
   return (

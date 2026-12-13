@@ -1,9 +1,9 @@
 .course-landing {
-    min-height: 100vh;
+    min-height: 100dvh;
     box-sizing: border-box;
     display: grid;
     place-items: center;
-    padding: 40px 20px;
+    padding: 0;
     background:
         radial-gradient(circle at 85% 15%, rgba(112, 189, 169, 0.24), transparent 28%),
         #edf4f1;
@@ -12,13 +12,16 @@
 }
 
 .course-landing__panel {
-    width: min(640px, 100%);
+    width: 100%;
+    min-height: 100dvh;
     box-sizing: border-box;
-    padding: 34px;
+    padding: clamp(24px, 4vw, 56px);
+    display: flex;
+    flex-direction: column;
     background: #fff;
-    border: 1px solid #dfe9e5;
-    border-radius: 22px;
-    box-shadow: 0 20px 60px rgba(23, 60, 54, 0.12);
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
 }
 
 .course-landing__brand {
@@ -42,7 +45,7 @@
 }
 
 .course-landing__intro {
-    margin: 38px 0 24px;
+    margin: clamp(24px, 5vh, 48px) 0 clamp(20px, 4vh, 32px);
 }
 
 .course-landing__eyebrow {
@@ -67,26 +70,35 @@
 
 .course-landing__options {
     display: grid;
-    gap: 10px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    flex: 1;
+    gap: 12px;
+    box-sizing: border-box;
+    padding: 14px;
+    background: #f8fbfa;
+    border: 1px solid #dfe9e5;
+    border-radius: 16px;
 }
 
 .course-landing__option {
     width: 100%;
-    min-height: 64px;
+    min-height: 0;
     box-sizing: border-box;
-    padding: 0 18px;
+    padding: 18px;
     display: flex;
+    flex-direction: column;
     align-items: center;
-    justify-content: space-between;
+    justify-content: center;
+    gap: 8px;
     color: #263d36;
     background: #fff;
     border: 1px solid #dfe9e5;
     border-radius: 12px;
     cursor: pointer;
     font: inherit;
-    font-size: 16px;
+    font-size: 30px;
     font-weight: 700;
-    text-align: left;
+    text-align: center;
 }
 
 .course-landing__option:hover,
@@ -101,14 +113,14 @@
 
 .course-landing__arrow {
     color: #187b67;
-    font-size: 30px;
+    font-size: 100px;
     line-height: 1;
 }
 
 .course-landing__continue {
     width: 100%;
-    min-height: 52px;
-    margin-top: 16px;
+    min-height: 56px;
+    margin-top: 20px;
     border: 0;
     border-radius: 10px;
     color: #fff;
@@ -122,4 +134,24 @@
 .course-landing__continue:disabled {
     background: #b8c7c2;
     cursor: not-allowed;
+}
+
+@media (max-width: 760px) {
+    .course-landing__panel {
+        width: min(640px, 100%);
+    }
+
+    .course-landing__options {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .course-landing__option {
+        min-height: 96px;
+    }
+}
+
+@media (max-width: 420px) {
+    .course-landing__options {
+        grid-template-columns: 1fr;
+    }
 }

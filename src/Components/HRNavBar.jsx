@@ -1,5 +1,6 @@
 
 import React from "react";
+import LogoutButton from "./LogoutButton";
 
 function HRNavbar() {
   return (
@@ -8,6 +9,7 @@ function HRNavbar() {
 
       <div>
         <span>HR Account</span>
+        <LogoutButton className="hr-logout" />
       </div>
     </div>
   );

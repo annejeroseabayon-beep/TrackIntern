@@ -33,7 +33,7 @@ const Login = () => {
             }));
             setUsername('');
             setPassword('');
-            navigate('/landing');
+            navigate(data.role === 'admin' ? '/hr' : '/landing');
         } catch (loginError) {
             setError(loginError.message || 'Unable to log in. Please try again.');
         } finally {

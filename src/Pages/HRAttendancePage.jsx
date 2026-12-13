@@ -1,6 +1,6 @@
 
 import React from "react";
-import HRAttendance from "../../components/HR/HRAttendance";
+import HRAttendance from "../Components/HRAttendance";
 
 function HRAttendancePage() {
   return (

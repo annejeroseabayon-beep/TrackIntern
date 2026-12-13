@@ -9,6 +9,7 @@ import Attendance from './Components/Attendance'
 import Users from './Pages/Users'
 import Inbox from './Pages/Inbox'
 import CourseLanding from './Pages/CourseLanding'
+import HRWall from './Pages/HRWall'
 
 function SelectedCourseRoute({ children }) {
   const hasSelectedCourse = Boolean(localStorage.getItem("selectedCourse"));
@@ -19,12 +20,24 @@ function SelectedCourseRoute({ children }) {
 }
 
 function App() {
+  const storedUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      return null;
+    }
+  })();
+
   return (
     <Router>
       <Routes>
         <Route path="/" element={<Login />} />
         <Route path="/login" element={<Login />} />
         <Route path="/landing" element={<CourseLanding />} />
+        <Route
+          path="/hr"
+          element={storedUser?.role === "admin" ? <HRWall /> : <Login />}
+        />
         <Route path="/Home" element={<SelectedCourseRoute><Home /></SelectedCourseRoute>} />
         <Route path="/SignUp" element={<SignUp />} />
         <Route path="/attendance" element={<SelectedCourseRoute><Attendance /></SelectedCourseRoute>} />

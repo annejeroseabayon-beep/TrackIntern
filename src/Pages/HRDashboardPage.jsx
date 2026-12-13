@@ -1,6 +1,6 @@
 
 import React from "react";
-import HRDashboardCards from "../../components/HR/HRDashboardCards";
+import HRDashboardCards from "../Components/HRDashboardCards";
 
 function HRDashboardPage() {
   return (
