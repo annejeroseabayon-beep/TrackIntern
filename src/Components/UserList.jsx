@@ -1,7 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { apiFetch } from '../api';
 import './UserList.css';
 
-const USERS_API_URL = '/api/users';
+const USERS_API_URL = '/api/directory';
+
+const SAMPLE_USERS = [
+    { uid: 'sample-amara', displayName: 'Amara Santos', username: 'amarasantos', isOnline: true, isMock: true },
+    { uid: 'sample-eli', displayName: 'Eli Navarro', username: 'elinavarro', isOnline: false, isMock: true },
+    { uid: 'sample-mika', displayName: 'Mika Reyes', username: 'mikareyes', isOnline: true, isMock: true },
+    { uid: 'sample-noah', displayName: 'Noah Cruz', username: 'noahcruz', isOnline: false, isMock: true },
+];
 
 const getUserId = (user) => user?.uid ?? user?.id ?? user?.userId ?? user?._id;
 
@@ -13,12 +21,15 @@ const getStoredUser = () => {
     }
 };
 
-const UserList = ({ onSelectUser, selectedUserId }) => {
+const UserList = ({ onMessageUser, onSelectUser, selectedUserId }) => {
     const [currentUser] = useState(getStoredUser);
     const [users, setUsers] = useState([]);
+    const [isShowingSampleUsers, setIsShowingSampleUsers] = useState(false);
     const [search, setSearch] = useState('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+    const [messageError, setMessageError] = useState('');
+    const [messagingUserId, setMessagingUserId] = useState(null);
     const [activeUserId, setActiveUserId] = useState(selectedUserId ?? null);
 
     useEffect(() => {
@@ -29,6 +40,16 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
                 const response = await fetch(USERS_API_URL, {
                     credentials: 'same-origin',
                 });
+            if (!currentUser?.uid) {
+                if (isMounted) {
+                    setError('Log in to view people.');
+                    setLoading(false);
+                }
+                return;
+            }
+
+            try {
+                const response = await apiFetch(USERS_API_URL);
                 const data = await response.json();
 
                 if (!response.ok) {
@@ -45,7 +66,8 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
                 }
 
                 if (isMounted) {
-                    setUsers(fetchedUsers);
+                    setUsers(fetchedUsers.length > 0 ? fetchedUsers : SAMPLE_USERS);
+                    setIsShowingSampleUsers(fetchedUsers.length === 0);
                     setError('');
                 }
             } catch (loadError) {
@@ -86,8 +108,22 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
         });
     }, [currentUser, search, users]);
 
-    const handleSelectUser = (user) => {
+    const handleSelectUser = async (user) => {
         const userId = getUserId(user) ?? user.email;
+
+        if (onMessageUser) {
+            setMessageError('');
+            setMessagingUserId(String(userId));
+            try {
+                await onMessageUser(user);
+            } catch (messageStartError) {
+                setMessageError(messageStartError.message || 'Unable to start a conversation.');
+            } finally {
+                setMessagingUserId(null);
+            }
+            return;
+        }
+
         setActiveUserId(userId);
         if (onSelectUser) {
             onSelectUser(user);
@@ -117,6 +153,12 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
 
             {loading && <p className="user-list__message" role="status">Loading users...</p>}
             {!loading && error && <p className="user-list__message user-list__error" role="alert">{error}</p>}
+            {!loading && !error && isShowingSampleUsers && (
+                <p className="user-list__demo-note" role="status">
+                    Showing sample profiles. Sample profiles cannot be messaged.
+                </p>
+            )}
+            {messageError && <p className="user-list__message user-list__error" role="alert">{messageError}</p>}
             {!loading && !error && visibleUsers.length === 0 && (
                 <p className="user-list__message">
                     {search ? 'No users match your search.' : 'No other users are available yet.'}
@@ -129,6 +171,8 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
                         const userId = getUserId(user) ?? user.email ?? index;
                         const username = user.displayName || user.username || user.name || user.email || 'Unknown user';
                         const isOnline = user.isOnline ?? user.online;
+                        const isMockUser = user.isMock === true;
+                        const isMessaging = String(messagingUserId) === String(userId);
 
                         return (
                             <li key={userId}>
@@ -136,7 +180,9 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
                                     className={`user-list__item${String(activeUserId) === String(userId) ? ' user-list__item--selected' : ''}`}
                                     type="button"
                                     onClick={() => handleSelectUser(user)}
-                                    aria-pressed={String(activeUserId) === String(userId)}
+                                    disabled={isMockUser || Boolean(messagingUserId)}
+                                    aria-label={isMockUser ? `${username}, sample profile` : `Message ${username}`}
+                                    aria-pressed={!onMessageUser ? String(activeUserId) === String(userId) : undefined}
                                 >
                                     <span className="user-list__avatar" aria-hidden="true">
                                         {username.charAt(0).toUpperCase()}
@@ -144,10 +190,18 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
                                     <span className="user-list__details">
                                         <span className="user-list__name">{username}</span>
                                         <span className="user-list__status">
-                                            {isOnline === true ? 'Online' : isOnline === false ? 'Offline' : 'Start a conversation'}
+                                            {isMockUser
+                                                ? 'Sample profile'
+                                                : isOnline === true
+                                                    ? 'Online'
+                                                    : isOnline === false
+                                                        ? 'Offline'
+                                                        : 'Start a conversation'}
                                         </span>
                                     </span>
-                                    <span className="user-list__action" aria-hidden="true">Message</span>
+                                    <span className="user-list__action" aria-hidden="true">
+                                        {isMockUser ? 'Sample' : isMessaging ? 'Opening...' : 'Message'}
+                                    </span>
                                 </button>
                             </li>
                         );

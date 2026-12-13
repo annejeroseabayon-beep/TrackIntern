@@ -46,7 +46,7 @@ const Login = () => {
             }));
             setUsername('');
             setPassword('');
-            navigate('/home');
+            navigate(data.role === 'admin' ? '/hr' : '/landing');
         } catch (loginError) {
             setError(
                 loginError instanceof TypeError

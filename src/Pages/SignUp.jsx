@@ -43,6 +43,20 @@ const SignUp = () => {
                 <Link className="signup-brand" to="/Home" aria-label="TrackIntern home">
                     <span className="signup-brand-mark" aria-hidden="true">T</span>
                     <span>TrackIntern</span>
+  return (
+    <div>
+        <div className="ngilo-user">
+            <div className="user-login">
+                <h2>Sign Up</h2>
+                <form onSubmit={handleSignup} autoComplete="off">
+                    <label>Username</label>
+                    <input type="text" autoComplete="username" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} minLength={3} maxLength={30} pattern="[A-Za-z0-9][A-Za-z0-9._-]{1,28}[A-Za-z0-9]" required />
+                    <label>Password</label>
+                    <input type="password" autoComplete="new-password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required />
+                    <button className='user-btn' type="submit">Sign Up</button>
+                </form>
+                <Link to={"/login"}> 
+                <button className="log"> Already have an account?<br></br> back to Log In</button>
                 </Link>
                 <p>Already a member? <Link to="/">Log in</Link></p>
             </header>
