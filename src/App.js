@@ -10,6 +10,8 @@ import Users from './Pages/Users'
 import Inbox from './Pages/Inbox'
 import CourseLanding from './Pages/CourseLanding'
 import HRWall from './Pages/HRWall'
+import Profile from './Pages/Profile'
+import MessagePage from './Pages/MessagePage'
 
 function SelectedCourseRoute({ children }) {
   const hasSelectedCourse = Boolean(localStorage.getItem("selectedCourse"));
@@ -39,10 +41,12 @@ function App() {
           element={storedUser?.role === "admin" ? <HRWall /> : <Login />}
         />
         <Route path="/Home" element={<SelectedCourseRoute><Home /></SelectedCourseRoute>} />
+        <Route path="/profile" element={<SelectedCourseRoute><Profile /></SelectedCourseRoute>} />
         <Route path="/SignUp" element={<SignUp />} />
         <Route path="/attendance" element={<SelectedCourseRoute><Attendance /></SelectedCourseRoute>} />
         <Route path="/users" element={<SelectedCourseRoute><Users /></SelectedCourseRoute>} />
         <Route path="/inbox" element={<SelectedCourseRoute><Inbox /></SelectedCourseRoute>} />
+        <Route path="/messages/:conversationId" element={<SelectedCourseRoute><MessagePage /></SelectedCourseRoute>} />
       </Routes>
     </Router>
   );

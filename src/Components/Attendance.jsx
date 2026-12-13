@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import LogoutButton from "./LogoutButton";
+import StudentLayout from "./StudentLayout";
 import "./Attendance.css";
+import "../Pages/Home.css";
 
 function Attendance() {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -17,12 +17,12 @@ function Attendance() {
   const firstDay = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
 
- 
+
   useEffect(() => {
     localStorage.setItem("attendance", JSON.stringify(attendance));
   }, [attendance]);
 
- 
+
   const previousMonth = () => {
     setCurrentDate(new Date(year, month - 1, 1));
     setSelectedDate("");
@@ -36,7 +36,7 @@ function Attendance() {
     setProof(null);
   };
 
-  
+
   const selectDay = (day) => {
     const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
@@ -44,7 +44,7 @@ function Attendance() {
     setProof(null);
   };
 
-  
+
   const handleImageUpload = (e) => {
     const file = e.target.files[0];
 
@@ -59,7 +59,7 @@ function Attendance() {
     }
   };
 
- 
+
   const submitAttendance = () => {
     if (!selectedDate || !proof) {
       alert("Please select a date and upload your proof.");
@@ -80,103 +80,81 @@ function Attendance() {
   });
 
   return (
-    <div className="attendance-container">
-      <header className="attendance-header">
-        <Link className="attendance-brand" to="/Home">TrackIntern</Link>
-        <nav className="attendance-nav" aria-label="Main navigation">
-          <Link to="/Home">Internships</Link>
-          <Link to="/users">People</Link>
-          <LogoutButton className="attendance-logout" />
-        </nav>
-      </header>
+    <StudentLayout>
+      <section className="attendance-content" aria-labelledby="attendance-title">
+        <p className="jobs-eyebrow">TRACK YOUR PROGRESS</p>
+        <h1 id="attendance-title">My Attendance</h1>
 
-      <h2>My Attendance</h2>
+        <div className="attendance-dashboard">
+          <div className="calendar attendance-card">
+            <div className="calendar-header">
+              <button type="button" aria-label="Previous month" onClick={previousMonth}>❮</button>
+              <h2>{monthName} {year}</h2>
+              <button type="button" aria-label="Next month" onClick={nextMonth}>❯</button>
+            </div>
 
-      <div className="calendar">
+            <div className="calendar-grid">
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+                <div className="calendar-day-name" key={day}>{day}</div>
+              ))}
 
-        <div className="calendar-header">
-          <button onClick={previousMonth}>❮</button>
+              {Array.from({ length: firstDay }).map((_, index) => (
+                <div className="calendar-date calendar-date--empty" key={`empty-${index}`} />
+              ))}
 
-          <h3>{monthName} {year}</h3>
+              {Array.from({ length: daysInMonth }, (_, index) => {
+                const day = index + 1;
+                const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
-          <button onClick={nextMonth}>❯</button>
-        </div>
-
-        <div className="calendar-grid">
-          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map(
-            (day) => (
-              <div className="calendar-day-name" key={day}>
-                {day}
-              </div>
-            )
-          )}
-
-          {Array.from({ length: firstDay }).map((_, index) => (
-            <div key={`empty-${index}`}></div>
-          ))}
-
-          {Array.from({ length: daysInMonth }, (_, index) => {
-            const day = index + 1;
-
-            const date = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-
-            return (
-              <div
-                key={day}
-                className={`calendar-date ${
-                  selectedDate === date ? "selected" : ""
-                } ${attendance[date] ? "present" : ""}`}
-                onClick={() => selectDay(day)}
-              >
-                {day}
-
-                {attendance[date] && (
-                  <span className="attendance-check">✓</span>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-      </div>
-
-      <div className="attendance-upload">
-
-        <h3>Submit Attendance</h3>
-
-        <p>
-          Selected Date: {selectedDate || "No date selected"}
-        </p>
-
-        <label htmlFor="proof-upload">
-          Upload Login Proof
-        </label>
-
-        <input
-          type="file"
-          id="proof-upload"
-          accept="image/*"
-          onChange={handleImageUpload}
-        />
-
-        {proof && (
-          <div className="proof-preview">
-            <img src={proof} alt="Attendance proof" />
+                return (
+                  <button
+                    type="button"
+                    key={day}
+                    className={`calendar-date ${
+                      selectedDate === date ? "selected" : ""
+                    } ${attendance[date] ? "present" : ""}`}
+                    aria-pressed={selectedDate === date}
+                    onClick={() => selectDay(day)}
+                  >
+                    {day}
+                    {attendance[date] && <span className="attendance-check" aria-label="Attendance submitted">✓</span>}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        )}
 
-        <button onClick={submitAttendance}>
-          Submit Attendance
-        </button>
+          <div className="attendance-upload attendance-card">
+            <h2>Submit Attendance</h2>
+            <p className="attendance-selected-date">
+              Selected date: <strong>{selectedDate || "No date selected"}</strong>
+            </p>
+            <label htmlFor="proof-upload">Upload login proof</label>
+            <input
+              type="file"
+              id="proof-upload"
+              accept="image/*"
+              onChange={handleImageUpload}
+            />
 
-      </div>
+            {proof && (
+              <div className="proof-preview">
+                <img src={proof} alt="Attendance proof preview" />
+              </div>
+            )}
 
-      <div className="attendance-legend">
-        <span className="legend-present">✓</span>
-        Attendance Submitted
-      </div>
+            <button type="button" onClick={submitAttendance}>
+              Submit Attendance
+            </button>
+          </div>
+        </div>
 
-    </div>
+        <div className="attendance-legend">
+          <span className="legend-present" aria-hidden="true">✓</span>
+          Attendance submitted
+        </div>
+      </section>
+    </StudentLayout>
   );
 }
 

@@ -25,12 +25,6 @@ const InternshipListings = ({ jobs }) => (
                 <div className="job-tags">
                     {job.tags.map((tag) => <span key={tag}>{tag}</span>)}
                 </div>
-                <div className="job-card__details">
-                    <span><span aria-hidden="true">⌖</span> {job.location}</span>
-                </div>
-                <div className="job-card__footer">
-                    <span className="job-allowance">{job.allowance}</span>
-                </div>
             </article>
         ))}
     </div>

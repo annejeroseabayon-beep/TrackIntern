@@ -86,19 +86,17 @@ export default function Messages({
   }
 
   return (
-    <div>
-      <button type="button" onClick={onBack}>
+    <section className="messages-content" aria-labelledby="messages-title">
+      <button className="messages-back" type="button" onClick={onBack}>
         Back to Inbox
       </button>
-      <h2>Chat with {otherUser.username}</h2>
+      <h1 id="messages-title">Chat with {otherUser.username}</h1>
 
-      <div style={{ height: "300px", overflowY: "auto" }}>
+      <div className="messages-list" aria-live="polite">
         {messages.map((item) => (
           <p
             key={item.id}
-            style={{
-              textAlign: item.senderId === currentUserId ? "right" : "left",
-            }}
+            className={`message-bubble ${item.senderId === currentUserId ? "is-mine" : ""}`}
           >
             {item.text}
           </p>
@@ -115,6 +113,6 @@ export default function Messages({
         />
         <button type="submit">Send</button>
       </form>
-    </div>
+    </section>
   );
 }
