@@ -16,11 +16,32 @@ const {
   validateInternship,
   validateMessage,
   isValidDate,
+  isValidEmail,
 } = require("./validation");
 
 function isValidUsername(username) {
   return typeof username === "string" &&
     /^[a-z0-9][a-z0-9._-]{1,28}[a-z0-9]$/i.test(username.trim());
+}
+
+function usernameForEmail(db, email, userId) {
+  let base = email.split("@")[0]
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, "")
+    .replace(/^[._-]+|[._-]+$/g, "")
+    .slice(0, 30)
+    .replace(/[._-]+$/g, "");
+  if (!isValidUsername(base)) {
+    base = `member${userId.replace(/[^a-z0-9]/gi, "").slice(0, 8).toLowerCase()}`;
+  }
+
+  let username = base;
+  let suffix = 2;
+  while (db.prepare("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE").get(username)) {
+    const suffixText = String(suffix++);
+    username = `${base.slice(0, 30 - suffixText.length).replace(/[._-]+$/g, "")}${suffixText}`;
+  }
+  return username;
 }
 
 function isValidDocumentId(value) {
@@ -228,33 +249,48 @@ function createApp({ db }) {
   app.get("/api/health", (req, res) => res.json({ status: "ok" }));
 
   app.post("/api/auth/register", registrationLimiter, asyncRoute(async (req, res) => {
-    const { username, password, displayName } = req.body || {};
-    if (!isValidUsername(username) || typeof password !== "string" || password.length < MIN_PASSWORD_LENGTH) {
+    const body = req.body || {};
+    const { email, username: requestedUsername, password, displayName } = body;
+    const isEmailRegistration = email !== undefined;
+    if (
+      (isEmailRegistration
+        ? !isValidEmail(email) || requestedUsername !== undefined
+        : !isValidUsername(requestedUsername)) ||
+      typeof password !== "string" ||
+      password.length < MIN_PASSWORD_LENGTH
+    ) {
       return res.status(400).json({
-        error: `Username must be 3-30 characters (letters, numbers, ., _, or -) and password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
+        error: isEmailRegistration
+          ? `A valid email address and password of at least ${MIN_PASSWORD_LENGTH} characters are required.`
+          : `Username must be 3-30 characters (letters, numbers, ., _, or -) and password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
       });
     }
     if (displayName !== undefined && (typeof displayName !== "string" || displayName.trim().length > 100)) {
       return res.status(400).json({ error: "Display name must be a string of at most 100 characters." });
     }
 
-    const normalizedUsername = username.trim().toLowerCase();
-    const existing = db.prepare("SELECT id FROM users WHERE username = ? COLLATE NOCASE").get(normalizedUsername);
-    if (existing) {
-      return res.status(409).json({ error: "That username is already taken." });
+    const normalizedEmail = isEmailRegistration ? email.toLowerCase() : null;
+    if (normalizedEmail && db.prepare("SELECT id FROM users WHERE email = ? COLLATE NOCASE").get(normalizedEmail)) {
+      return res.status(409).json({ error: "An account with that email already exists." });
     }
 
     const uid = randomUUID();
+    const normalizedUsername = isEmailRegistration
+      ? usernameForEmail(db, normalizedEmail, uid)
+      : requestedUsername.trim().toLowerCase();
     const timestamp = new Date().toISOString();
     const passwordHash = await hashPassword(password);
     try {
       db.prepare(`
-        INSERT INTO users (id, username, password_hash, display_name, role, created_at, updated_at)
-        VALUES (?, ?, ?, ?, 'user', ?, ?)
-      `).run(uid, normalizedUsername, passwordHash, displayName ? displayName.trim() : "", timestamp, timestamp);
+        INSERT INTO users (id, username, email, password_hash, display_name, role, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, 'user', ?, ?)
+      `).run(uid, normalizedUsername, normalizedEmail, passwordHash, displayName ? displayName.trim() : "", timestamp, timestamp);
     } catch (error) {
       if (error.message.includes("UNIQUE constraint failed: users.username")) {
         return res.status(409).json({ error: "That username is already taken." });
+      }
+      if (error.message.includes("users.email")) {
+        return res.status(409).json({ error: "An account with that email already exists." });
       }
       throw error;
     }
@@ -262,24 +298,34 @@ function createApp({ db }) {
     return res.status(201).json({
       uid,
       username: normalizedUsername,
+      email: normalizedEmail,
       displayName: displayName ? displayName.trim() : "",
       role: "user",
     });
   }));
 
   app.post("/api/auth/login", loginLimiter, asyncRoute(async (req, res) => {
-    const { username, password } = req.body || {};
-    if (!isValidUsername(username) || typeof password !== "string" || password.length === 0) {
-      return res.status(400).json({ error: "A valid username and password are required." });
+    const body = req.body || {};
+    const identity = body.email !== undefined ? body.email : body.username;
+    if (
+      (!isValidEmail(identity) && !isValidUsername(identity)) ||
+      typeof body.password !== "string" ||
+      body.password.length === 0
+    ) {
+      return res.status(400).json({ error: "A valid email address and password are required." });
     }
 
-    const user = db.prepare(`
-      SELECT id AS uid, username, display_name AS displayName, role, password_hash AS passwordHash
-      FROM users
-      WHERE username = ? COLLATE NOCASE
-    `).get(username.trim());
-    if (!user || !(await verifyPassword(password, user.passwordHash))) {
-      return res.status(401).json({ error: "Invalid username or password." });
+    const user = identity.includes("@")
+      ? db.prepare(`
+        SELECT id AS uid, username, email, display_name AS displayName, role, password_hash AS passwordHash
+        FROM users WHERE email = ? COLLATE NOCASE
+      `).get(identity.trim())
+      : db.prepare(`
+        SELECT id AS uid, username, email, display_name AS displayName, role, password_hash AS passwordHash
+        FROM users WHERE username = ? COLLATE NOCASE
+      `).get(identity.trim());
+    if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
+      return res.status(401).json({ error: "Invalid email or password." });
     }
 
     const tokens = issueTokens(db, user.uid);
@@ -288,6 +334,7 @@ function createApp({ db }) {
     return res.json({
       uid: user.uid,
       username: user.username,
+      email: user.email,
       displayName: user.displayName,
       role: user.role,
     });
@@ -320,12 +367,13 @@ function createApp({ db }) {
     return res.json({
     uid: req.user.uid,
     username: req.user.username,
+    email: req.user.email,
     displayName: req.user.displayName,
     role: req.user.role,
     });
   });
 
-  app.get("/api/users", requireAuth, requireAdmin, (req, res) => {
+  app.get("/api/users", requireAuth, (req, res) => {
     const limit = readLimit(req, res);
     if (limit === null) return;
     const users = db.prepare(`
@@ -543,6 +591,12 @@ function createApp({ db }) {
     if (req.query.date && !isValidDate(String(req.query.date))) {
       return res.status(400).json({ error: "date must use YYYY-MM-DD format." });
     }
+    if (req.query.month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(String(req.query.month))) {
+      return res.status(400).json({ error: "month must use YYYY-MM format." });
+    }
+    if (req.query.date && req.query.month) {
+      return res.status(400).json({ error: "date and month filters cannot be used together." });
+    }
     const clauses = [];
     const values = [];
     if (req.user.role !== "admin") {
@@ -559,6 +613,10 @@ function createApp({ db }) {
       clauses.push("date = ?");
       values.push(String(req.query.date));
     }
+    if (req.query.month) {
+      clauses.push("date LIKE ?");
+      values.push(`${String(req.query.month)}-%`);
+    }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
     const rows = db.prepare(`
       SELECT id, user_id AS userId, date, status, note, created_by AS createdBy,
@@ -568,8 +626,17 @@ function createApp({ db }) {
     return res.json({ attendance: rows.map(attendanceRecord) });
   });
 
-  app.post("/api/attendance", requireAuth, requireAdmin, (req, res) => {
-    const validated = validateAttendance(req.body);
+  app.post("/api/attendance", requireAuth, (req, res) => {
+    const body = req.body || {};
+    if (req.user.role !== "admin" && body.userId !== undefined && body.userId !== req.user.uid) {
+      return res.status(403).json({ error: "You may only submit your own attendance." });
+    }
+    if (req.user.role !== "admin" && body.status !== undefined && body.status !== "present") {
+      return res.status(400).json({ error: "You may only submit attendance with status present." });
+    }
+    const validated = validateAttendance(
+      req.user.role === "admin" ? body : { ...body, userId: req.user.uid }
+    );
     if (validated.error) return res.status(400).json({ error: validated.error });
     const user = db.prepare("SELECT id FROM users WHERE id = ?").get(validated.value.userId);
     if (!user) return res.status(404).json({ error: "User not found." });

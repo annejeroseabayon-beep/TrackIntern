@@ -1,11 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import AccountancyInternship, { accountancyInternships } from '../Components/AccountancyInternship';
 import Categories from '../Components/Categories';
 import CEInternship, { civilEngineeringInternships } from '../Components/CEInternship';
 import HmInternship, { hospitalityInternships } from '../Components/HmInternship';
 import ItInternship, { itInternships } from '../Components/ItInternship';
 import { filterInternships } from '../Components/InternshipListings';
+import SiteHeader from '../Components/SiteHeader';
 import './Home.css';
 
 const courses = [
@@ -30,17 +30,7 @@ const Home = () => {
 
     return (
         <main className="jobs-page">
-            <header className="jobs-header">
-                <a className="jobs-brand" href="/Home" aria-label="TrackIntern home">
-                    <span className="jobs-brand__mark" aria-hidden="true">T</span>
-                    <span>TrackIntern</span>
-                </a>
-                <nav className="jobs-nav" aria-label="Main navigation">
-                    <Link to="/Home">Internships</Link>
-                    <Link to="/users">People</Link>
-                    <Link to="/attendance">Attendance</Link>
-                </nav>
-            </header>
+            <SiteHeader active="internships" />
 
             <section className="jobs-hero">
                 <div className="jobs-hero__content">

@@ -66,7 +66,14 @@ test("starts an in-memory SQLite-backed API", async () => {
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 
   user = await register("person");
-  admin = await register("admin");
+  admin = await (async () => {
+    const response = await postJson("/api/auth/register", {
+      username: "admin",
+      password: "password123",
+    });
+    assert.equal(response.status, 201);
+    return response.json();
+  })();
   outsider = await register("outsider");
   db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(admin.uid);
   const expiredAt = Date.now() - 1000;
@@ -90,7 +97,7 @@ test("returns JSON for health and unknown routes", async () => {
   assert.deepEqual(await missing.json(), { error: "Endpoint not found." });
 });
 
-test("registers local accounts, rejects duplicates, and authenticates with HttpOnly cookies", async () => {
+test("registers username accounts, rejects duplicates, and authenticates with HttpOnly cookies", async () => {
   const shortPassword = await postJson("/api/auth/register", {
     username: "short-password",
     password: "1234567",
@@ -128,6 +135,7 @@ test("registers local accounts, rejects duplicates, and authenticates with HttpO
   const replay = await postJson("/api/auth/refresh", {}, user);
   assert.equal(replay.status, 401);
   user = refreshedUser;
+
 });
 
 test("rejects unauthenticated and non-admin access to administrator routes", async () => {
@@ -141,6 +149,12 @@ test("rejects unauthenticated and non-admin access to administrator routes", asy
 
   const forbidden = await postJson("/api/categories", { name: "IT" }, user);
   assert.equal(forbidden.status, 403);
+
+  const people = await fetch(`${baseUrl}/api/users`, {
+    headers: { Cookie: user.cookieHeader },
+  });
+  assert.equal(people.status, 200);
+  assert.equal((await people.json()).users.length, 3);
 });
 
 test("stores categories and internships in SQLite while enforcing listing permissions", async () => {
@@ -213,6 +227,43 @@ test("keeps attendance records private and prevents duplicate user-date entries"
     headers: { Cookie: outsider.cookieHeader },
   });
   assert.equal(privateRecord.status, 403);
+});
+
+test("lets users submit their own attendance and browse it by month", async () => {
+  const submitted = await postJson("/api/attendance", {
+    date: "2026-12-07",
+    status: "present",
+  }, user);
+  assert.equal(submitted.status, 201);
+  const record = await submitted.json();
+  assert.equal(record.userId, user.uid);
+  assert.equal(record.createdBy, user.uid);
+
+  const forgedUser = await postJson("/api/attendance", {
+    userId: outsider.uid,
+    date: "2026-12-08",
+  }, user);
+  assert.equal(forgedUser.status, 403);
+
+  const invalidStatus = await postJson("/api/attendance", {
+    date: "2026-12-08",
+    status: "absent",
+  }, user);
+  assert.equal(invalidStatus.status, 400);
+
+  const monthRecords = await fetch(`${baseUrl}/api/attendance?month=2026-12`, {
+    headers: { Cookie: user.cookieHeader },
+  });
+  assert.equal(monthRecords.status, 200);
+  assert.deepEqual((await monthRecords.json()).attendance.map(({ date }) => date).sort(), [
+    "2026-12-06",
+    "2026-12-07",
+  ]);
+
+  const invalidMonth = await fetch(`${baseUrl}/api/attendance?month=2026-13`, {
+    headers: { Cookie: user.cookieHeader },
+  });
+  assert.equal(invalidMonth.status, 400);
 });
 
 test("restricts conversations and messages to their two participants", async () => {
@@ -312,7 +363,7 @@ test("persists SQLite data when reopening the database file", async () => {
   }
 });
 
-test("migrates existing email accounts to unique usernames without breaking foreign keys", () => {
+test("migrates existing email accounts to usernames without losing email or relations", () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "trackintern-email-migration-"));
   const databasePath = path.join(directory, "legacy.sqlite");
   try {
@@ -356,11 +407,55 @@ test("migrates existing email accounts to unique usernames without breaking fore
     const migrated = openDatabase(databasePath);
     assert.equal(migrated.prepare("SELECT username FROM users WHERE id = ?").get("user-a").username, "alex");
     assert.equal(migrated.prepare("SELECT username FROM users WHERE id = ?").get("user-b").username, "alex2");
+    assert.equal(migrated.prepare("SELECT email FROM users WHERE id = ?").get("user-a").email, "alex@example.com");
     assert.equal(migrated.prepare("SELECT password_hash FROM users WHERE id = ?").get("user-a").password_hash, "hash-a");
     assert.equal(migrated.prepare("SELECT COUNT(*) AS count FROM attendance").get().count, 1);
     assert.deepEqual(migrated.prepare("PRAGMA foreign_key_check").all(), []);
-    assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 2);
+    assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 3);
     migrated.close();
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("adds the email column to an existing username database", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "trackintern-email-column-"));
+  const databasePath = path.join(directory, "existing.sqlite");
+  try {
+    const existing = new DatabaseSync(databasePath);
+    existing.exec(`
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        password_hash TEXT NOT NULL,
+        display_name TEXT NOT NULL DEFAULT '',
+        role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO users (id, username, password_hash, created_at, updated_at)
+      VALUES ('old-user', 'old_user', 'stored-hash', 'created', 'updated');
+      PRAGMA user_version = 2;
+    `);
+    existing.close();
+
+    const migrated = openDatabase(databasePath);
+    try {
+      const oldUser = migrated.prepare("SELECT username, email FROM users WHERE id = ?").get("old-user");
+      assert.equal(oldUser.username, "old_user");
+      assert.equal(oldUser.email, null);
+      assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 3);
+      migrated.prepare(`
+        INSERT INTO users (id, username, email, password_hash, created_at, updated_at)
+        VALUES ('new-user', 'new_user', 'new@example.com', 'stored-hash', 'created', 'updated')
+      `).run();
+      assert.throws(() => migrated.prepare(`
+        INSERT INTO users (id, username, email, password_hash, created_at, updated_at)
+        VALUES ('duplicate-email', 'another_user', 'NEW@example.com', 'stored-hash', 'created', 'updated')
+      `).run(), /UNIQUE constraint failed/);
+    } finally {
+      migrated.close();
+    }
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }

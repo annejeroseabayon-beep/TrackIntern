@@ -1,98 +1,129 @@
 import { useEffect, useState } from "react";
 
+function getStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    return null;
+  }
+}
 
 export default function Messages({ otherUser, onBack }) {
- const [messages, setMessages] = useState([]);
- const [message, setMessage] = useState("");
+  const [messages, setMessages] = useState([]);
+  const [message, setMessage] = useState("");
+  const [conversationId, setConversationId] = useState("");
+  const [error, setError] = useState("");
+  const [isSending, setIsSending] = useState(false);
+  const user = getStoredUser();
+  const userId = user?.uid;
+  const recipientUid = otherUser?.uid;
 
+  useEffect(() => {
+    let isMounted = true;
 
- const user = JSON.parse(localStorage.getItem("user"));
- const userId = user.userId;
+    async function openConversation() {
+      setConversationId("");
+      setMessages([]);
+      setError("");
+      const response = await fetch("/api/conversations", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ recipientUid }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || "Unable to open conversation.");
+      if (isMounted) setConversationId(data.id);
+    }
 
+    openConversation().catch((openError) => {
+      if (isMounted) setError(openError.message || "Unable to open conversation.");
+    });
 
- useEffect(() => {
- async function loadMessages() {
- const response = await fetch(
- `http://localhost:3001/api/messages/${userId}/${otherUser.userId}`
- );
+    return () => {
+      isMounted = false;
+    };
+  }, [recipientUid]);
 
+  useEffect(() => {
+    if (!conversationId) return undefined;
+    let isMounted = true;
 
- const data = await response.json();
+    async function loadMessages() {
+      const response = await fetch(`/api/conversations/${conversationId}/messages`, {
+        credentials: "same-origin",
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || "Unable to load messages.");
+      if (isMounted) setMessages(Array.isArray(data?.messages) ? data.messages : []);
+    }
 
+    const refresh = () => {
+      loadMessages().catch((loadError) => {
+        if (isMounted) setError(loadError.message || "Unable to load messages.");
+      });
+    };
+    refresh();
+    const timer = setInterval(refresh, 3000);
+    return () => {
+      isMounted = false;
+      clearInterval(timer);
+    };
+  }, [conversationId]);
 
- setMessages(data.messages || []);
- }
+  async function sendMessage(event) {
+    event.preventDefault();
+    const text = message.trim();
+    if (!text || !conversationId) return;
 
+    setIsSending(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/conversations/${conversationId}/messages`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || "Unable to send message.");
+      setMessages((currentMessages) =>
+        currentMessages.some((item) => item.id === data.id) ? currentMessages : [...currentMessages, data]
+      );
+      setMessage("");
+    } catch (sendError) {
+      setError(sendError.message || "Unable to send message.");
+    } finally {
+      setIsSending(false);
+    }
+  }
 
- loadMessages();
-
-
- const timer = setInterval(loadMessages, 3000);
-
-
- return () => clearInterval(timer);
- }, [userId, otherUser.userId]);
-
-
- async function sendMessage(event) {
- event.preventDefault();
-
-
- if (message.trim() === "") return;
-
-
- await fetch("http://localhost:3001/api/messages", {
- method: "POST",
- headers: {
- "Content-Type": "application/json"
- },
- body: JSON.stringify({
- senderId: userId,
- receiverId: otherUser.userId,
- message: message
- })
- });
-
-
- setMessage("");
- }
-
-
- return (
- <div>
- <button onClick={onBack}>Back to Inbox</button>
-
-
- <h2>Chat with {otherUser.username}</h2>
-
-
- <div style={{ height: "300px", overflowY: "auto" }}>
- {messages.map(item => (
- <p
- key={item.id}
- style={{
- textAlign:
- item.senderId === userId
- ? "right"
- : "left"
- }}
- >
- {item.message}
- </p>
- ))}
- </div>
-
-
- <form onSubmit={sendMessage}>
- <input
- value={message}
- onChange={event => setMessage(event.target.value)}
- placeholder="Type a message..."
- />
-
-
- <button type="submit">Send</button>
- </form>
- </div>
- );
+  return (
+    <section aria-label="Conversation">
+      <button type="button" onClick={onBack}>Back to People</button>
+      <h2>Chat with {otherUser.displayName || otherUser.username}</h2>
+      {error && <p role="alert">{error}</p>}
+      <div style={{ height: "300px", overflowY: "auto" }} aria-live="polite">
+        {messages.map((item) => (
+          <p key={item.id} style={{ textAlign: item.senderId === userId ? "right" : "left" }}>
+            {item.text}
+          </p>
+        ))}
+      </div>
+      <form onSubmit={sendMessage}>
+        <label htmlFor="message-text">Message</label>
+        <input
+          id="message-text"
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          placeholder="Type a message..."
+          maxLength={4000}
+          required
+        />
+        <button type="submit" disabled={!conversationId || isSending}>
+          {isSending ? "Sending..." : "Send"}
+        </button>
+      </form>
+    </section>
+  );
 }

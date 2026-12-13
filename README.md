@@ -1,10 +1,16 @@
-# Getting Started with Create React App
+# TrackIntern
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+## Run locally
 
-## Available Scripts
+The website needs both the React frontend and the API server. Start each in a separate terminal from the project root:
 
-In the project directory, you can run:
+1. Start the API with `npm run start:backend` (or `npm --prefix backend start`).
+2. Start the website with `npm start`.
+3. Open [http://localhost:3000](http://localhost:3000).
+
+Keep the backend terminal running while you use the website. If it is stopped, API requests such as login will fail.
+
+## Available frontend scripts
 
 ### `npm start`
 

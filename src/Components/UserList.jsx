@@ -25,17 +25,9 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
         let isMounted = true;
 
         const loadUsers = async () => {
-            if (!currentUser?.idToken) {
-                if (isMounted) {
-                    setError('Log in to view people.');
-                    setLoading(false);
-                }
-                return;
-            }
-
             try {
                 const response = await fetch(USERS_API_URL, {
-                    headers: { Authorization: `Bearer ${currentUser.idToken}` },
+                    credentials: 'same-origin',
                 });
                 const data = await response.json();
 
@@ -71,7 +63,7 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
         return () => {
             isMounted = false;
         };
-    }, [currentUser]);
+    }, []);
 
     useEffect(() => {
         setActiveUserId(selectedUserId ?? null);
@@ -118,7 +110,7 @@ const UserList = ({ onSelectUser, selectedUserId }) => {
                 id="user-list-search"
                 className="user-list__search"
                 type="search"
-                placeholder="Search by name or email"
+                placeholder="Search by name or username"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
             />

@@ -66,6 +66,29 @@ function isValidDate(value) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+function isValidEmail(value) {
+  if (typeof value !== "string" || value.length > 254 || value.trim() !== value) {
+    return false;
+  }
+  const separator = value.lastIndexOf("@");
+  if (separator <= 0 || separator === value.length - 1) {
+    return false;
+  }
+  const localPart = value.slice(0, separator);
+  const domain = value.slice(separator + 1);
+  return localPart.length <= 64 &&
+    /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/i.test(localPart) &&
+    !localPart.startsWith(".") &&
+    !localPart.endsWith(".") &&
+    !localPart.includes("..") &&
+    domain.includes(".") &&
+    domain.split(".").every((label) =>
+      label.length > 0 &&
+      label.length <= 63 &&
+      /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(label)
+    );
+}
+
 function validateInternship(body, partial = false) {
   const fieldError = validateFields(body, internshipFields);
   if (fieldError) {
@@ -200,6 +223,7 @@ function parseLimit(value, defaultValue = 50) {
 
 module.exports = {
   isValidDate,
+  isValidEmail,
   parseLimit,
   validateAttendance,
   validateCategory,

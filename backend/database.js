@@ -2,18 +2,21 @@ const fs = require("fs");
 const path = require("path");
 const { DatabaseSync } = require("node:sqlite");
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 const schema = `
   CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
     username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+    email TEXT COLLATE NOCASE,
     password_hash TEXT NOT NULL,
     display_name TEXT NOT NULL DEFAULT '',
     role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique_idx
+    ON users(email COLLATE NOCASE) WHERE email IS NOT NULL;
 
   CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -126,6 +129,7 @@ function migrateEmailUsersToUsernames(db) {
       CREATE TABLE users_v2 (
         id TEXT PRIMARY KEY,
         username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        email TEXT COLLATE NOCASE,
         password_hash TEXT NOT NULL,
         display_name TEXT NOT NULL DEFAULT '',
         role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
@@ -134,13 +138,14 @@ function migrateEmailUsersToUsernames(db) {
       )
     `);
     const insertUser = db.prepare(`
-      INSERT INTO users_v2 (id, username, password_hash, display_name, role, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO users_v2 (id, username, email, password_hash, display_name, role, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const user of users) {
       insertUser.run(
         user.id,
         usernameFromLegacyEmail(user.email, user.id, usedUsernames),
+        user.email,
         user.password_hash,
         user.display_name,
         user.role,
@@ -195,6 +200,8 @@ function openDatabase(databasePath = process.env.SQLITE_DATABASE_PATH || path.jo
   const hasUsernameColumn = userColumns.some((column) => column.name === "username");
   if (hasEmailColumn && !hasUsernameColumn) {
     migrateEmailUsersToUsernames(db);
+  } else if (hasUsersTable && !hasEmailColumn) {
+    db.exec("ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE");
   }
   db.exec(schema);
   if (schemaVersion < SCHEMA_VERSION) {

@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
   isValidDate,
+  isValidEmail,
   parseLimit,
   validateAttendance,
   validateCategory,
@@ -13,6 +14,14 @@ test("validates real calendar dates rather than only date-shaped strings", () =>
   assert.equal(isValidDate("2026-02-28"), true);
   assert.equal(isValidDate("2026-02-30"), false);
   assert.equal(isValidDate("26-02-28"), false);
+});
+
+test("validates email addresses without accepting whitespace or malformed domains", () => {
+  assert.equal(isValidEmail("person@example.com"), true);
+  assert.equal(isValidEmail("person+intern@example.co.uk"), true);
+  assert.equal(isValidEmail(" person@example.com"), false);
+  assert.equal(isValidEmail("person@@example.com"), false);
+  assert.equal(isValidEmail("person@example"), false);
 });
 
 test("rejects unknown category fields and empty category patches", () => {
