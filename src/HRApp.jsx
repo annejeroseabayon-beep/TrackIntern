@@ -1,15 +1,34 @@
 import React, { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import HRWall from "./HRPages/HRWall";
 import HRLogin from "./HRPages/HRLogin";
 import HRSignup from "./HRPages/HRSignup";
+import "./HRPages/HRWall.css";
 import { apiFetch } from "./api";
+
+function AdminPortalPlaceholder({ onLogout }) {
+  return (
+    <main className="hr-portal-state">
+      <p>Admin portal</p>
+      <h1>Welcome to the administrator portal</h1>
+      <p>Dashboard tools will be available here in the next setup phase.</p>
+      <button type="button" onClick={onLogout}>Sign out</button>
+    </main>
+  );
+}
 
 function HRPortalGate() {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
+
+  const handleLogout = async () => {
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      setUser(null);
+    }
+  };
 
   useEffect(() => {
     let isMounted = true;
@@ -76,7 +95,7 @@ function HRPortalGate() {
       </Routes>
     );
   }
-  return <HRWall onLogout={() => setUser(null)} />;
+  return <AdminPortalPlaceholder onLogout={handleLogout} />;
 }
 
 export default function HRApp() {

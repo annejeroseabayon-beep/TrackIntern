@@ -6,6 +6,7 @@ const child = spawn(process.execPath, [reactScriptsStart], {
   env: {
     ...process.env,
     PORT: port,
+    REACT_APP_ADMIN_PORT: port,
     REACT_APP_HR_PORT: port,
   },
   stdio: "inherit",

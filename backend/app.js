@@ -327,6 +327,49 @@ function createApp({ db }) {
     });
   }));
 
+  app.post("/api/auth/admin-register", registrationLimiter, asyncRoute(async (req, res) => {
+    const adminCount = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'").get();
+    if (adminCount.count > 0) {
+      return res.status(403).json({ error: "An administrator account already exists." });
+    }
+
+    const body = req.body || {};
+    const { username: requestedUsername, password } = body;
+    if (
+      !isValidUsername(requestedUsername) ||
+      typeof password !== "string" ||
+      password.length < MIN_PASSWORD_LENGTH
+    ) {
+      return res.status(400).json({
+        error: `Username must be 3-30 characters (letters, numbers, ., _, or -) and password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
+      });
+    }
+
+    const normalizedUsername = requestedUsername.trim().toLowerCase();
+    const existingUser = db.prepare(
+      "SELECT id FROM users WHERE username = ? COLLATE NOCASE"
+    ).get(normalizedUsername);
+    if (existingUser) {
+      return res.status(409).json({ error: "That username is already taken." });
+    }
+
+    const uid = randomUUID();
+    const timestamp = new Date().toISOString();
+    const passwordHash = await hashPassword(password);
+    db.prepare(`
+      INSERT INTO users (id, username, email, password_hash, display_name, role, created_at, updated_at)
+      VALUES (?, ?, NULL, ?, ?, 'admin', ?, ?)
+    `).run(uid, normalizedUsername, passwordHash, normalizedUsername, timestamp, timestamp);
+
+    return res.status(201).json({
+      uid,
+      username: normalizedUsername,
+      email: null,
+      displayName: normalizedUsername,
+      role: "admin",
+    });
+  }));
+
   const handleLogin = async (req, res, adminOnly = false) => {
     const body = req.body || {};
     const identity = body.email !== undefined ? body.email : body.username;
@@ -365,6 +408,7 @@ function createApp({ db }) {
   };
 
   app.post("/api/auth/login", loginLimiter, asyncRoute((req, res) => handleLogin(req, res)));
+  app.post("/api/auth/admin-login", loginLimiter, asyncRoute((req, res) => handleLogin(req, res, true)));
   app.post("/api/auth/hr-login", loginLimiter, asyncRoute((req, res) => handleLogin(req, res, true)));
 
   app.post("/api/auth/refresh", refreshLimiter, (req, res) => {

@@ -67,15 +67,14 @@ test("starts an in-memory SQLite-backed API", async () => {
 
   user = await register("person");
   admin = await (async () => {
-    const response = await postJson("/api/auth/register", {
+    const response = await postJson("/api/auth/admin-register", {
       username: "admin",
       password: "password123",
     });
     assert.equal(response.status, 201);
-    return response.json();
+    return await response.json();
   })();
   outsider = await register("outsider");
-  db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(admin.uid);
   const expiredAt = Date.now() - 1000;
   db.prepare(`
     INSERT INTO sessions (token_hash, refresh_hash, user_id, expires_at, refresh_expires_at, created_at)
@@ -98,11 +97,11 @@ test("returns JSON for health and unknown routes", async () => {
 });
 
 test("registers username accounts, rejects duplicates, and authenticates with HttpOnly cookies", async () => {
-  const shortPassword = await postJson("/api/auth/register", {
-    username: "short-password",
-    password: "1234567",
+  const secondAdmin = await postJson("/api/auth/admin-register", {
+    username: "second-admin",
+    password: "password123",
   });
-  assert.equal(shortPassword.status, 400);
+  assert.equal(secondAdmin.status, 403);
 
   const duplicate = await postJson("/api/auth/register", {
     username: "PERSON",

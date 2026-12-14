@@ -16,7 +16,7 @@ function HRSignup() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/auth/register", {
+      const response = await fetch("/api/auth/admin-register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: username.trim(), password }),
@@ -33,7 +33,7 @@ function HRSignup() {
         throw new Error(data?.error || "Unable to create your HR account.");
       }
 
-      setSuccess(`Account @${data.username} created. Ask an admin to enable HR access.`);
+      setSuccess(`Administrator account @${data.username} created. You can now sign in.`);
       setUsername("");
       setPassword("");
     } catch (signupError) {
@@ -49,13 +49,6 @@ function HRSignup() {
 
   return (
     <main className="hr-auth-page">
-      <header className="hr-auth-header">
-        <Link className="hr-auth-brand" to="/" aria-label="HR portal sign in">
-          <span className="hr-auth-brand-mark" aria-hidden="true">TI</span>
-          <span>TrackIntern <small>FOR EMPLOYERS</small></span>
-        </Link>
-        <p><Link to="/">HR sign in</Link></p>
-      </header>
 
       <div className="hr-auth-layout">
         <section className="hr-auth-card" aria-labelledby="hr-signup-title">
@@ -105,9 +98,10 @@ function HRSignup() {
               {isSubmitting ? "Creating account..." : "Create HR account"}
               <span aria-hidden="true">→</span>
             </button>
+            <Link className="hr-auth-secondary-button" to="/">HR sign in</Link>
           </form>
 
-          <p className="hr-auth-access-note">HR access requires admin approval.</p>
+          <p className="hr-auth-access-note">Creates the first administrator account for this portal.</p>
         </section>
       </div>
     </main>

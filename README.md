@@ -7,9 +7,9 @@ The website needs the API server and the relevant frontend. Start each in a sepa
 1. Start the API with `npm run start:backend` (or `npm --prefix backend start`).
 2. Start the website with `npm start`.
 3. Open [http://localhost:3000](http://localhost:3000).
-4. Start the HR portal with `npm run start:hr` and open [http://localhost:3002](http://localhost:3002).
+4. Start the admin portal with `npm run start:admin` (or `npm run start:hr`) and open [http://localhost:3002](http://localhost:3002).
 
-Both frontends use the same backend on port 3001. Student accounts can apply to internship listings from the student website. The HR portal has its own login and signup pages for administrators to review applications and update their status. HR signup creates a regular account; an administrator must grant it HR access before it can sign in. To grant access, register the account first, then run `npm --prefix backend run set-admin -- username`.
+Both frontends use the same backend on port 3001. Student accounts can apply to internship listings from the student website. The admin portal has a separate login and first-administrator signup page. Additional administrator accounts must be created with the existing backend admin tools.
 
 Keep the backend terminal running while you use either website. If it is stopped, API requests such as login will fail.
 
