@@ -489,7 +489,7 @@ function createApp({
   }));
 
   app.post("/api/auth/admin-register", adminRegistrationLimiter, asyncRoute(async (req, res) => {
-    const adminCount = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'").get();
+    const adminCount = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin' AND is_active = 1").get();
     if (adminCount.count > 0) {
       return res.status(403).json({ error: "An administrator account already exists." });
     }
@@ -519,7 +519,7 @@ function createApp({
     const passwordHash = await hashPassword(password);
     db.exec("BEGIN IMMEDIATE");
     try {
-      if (db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get()) {
+      if (db.prepare("SELECT 1 FROM users WHERE role = 'admin' AND is_active = 1").get()) {
         db.exec("ROLLBACK");
         return res.status(403).json({ error: "An administrator account already exists." });
       }
@@ -696,6 +696,7 @@ function createApp({
     role: req.user.role,
     organization: req.user.organization,
     companyId: req.user.companyId,
+    createdAt: req.user.createdAt,
     });
   });
 

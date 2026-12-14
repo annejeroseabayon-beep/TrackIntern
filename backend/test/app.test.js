@@ -226,7 +226,9 @@ test("registers username accounts, rejects duplicates, and authenticates with Ht
     headers: { Cookie: user.cookieHeader },
   });
   assert.equal(profile.status, 200);
-  assert.equal((await profile.json()).username, "person");
+  const profileData = await profile.json();
+  assert.equal(profileData.username, "person");
+  assert.equal(typeof profileData.createdAt, "string");
   assert.equal(user.idToken, undefined);
 
   const refreshed = await postJson("/api/auth/refresh", {}, user);
@@ -242,6 +244,41 @@ test("registers username accounts, rejects duplicates, and authenticates with Ht
   assert.equal(replay.status, 401);
   user = refreshedUser;
 
+});
+
+test("allows a replacement admin signup after the previous admin is deactivated", async () => {
+  const replacementDb = openDatabase(":memory:");
+  const replacementServer = createApp({ db: replacementDb }).listen(0);
+  try {
+    await new Promise((resolve) => replacementServer.once("listening", resolve));
+    const url = `http://127.0.0.1:${replacementServer.address().port}/api/auth/admin-register`;
+    const registerAdmin = (username) => fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password: "password123" }),
+    });
+
+    const first = await registerAdmin("original-admin");
+    assert.equal(first.status, 201);
+    const originalAdmin = await first.json();
+    replacementDb.prepare("UPDATE users SET is_active = 0 WHERE id = ?").run(originalAdmin.uid);
+
+    const replacement = await registerAdmin("replacement-admin");
+    assert.equal(replacement.status, 201);
+    const replacementAdmin = await replacement.json();
+    assert.notEqual(replacementAdmin.uid, originalAdmin.uid);
+    assert.equal(
+      replacementDb.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin' AND is_active = 1").get().count,
+      1
+    );
+    assert.equal(
+      replacementDb.prepare("SELECT is_active FROM users WHERE id = ?").get(originalAdmin.uid).is_active,
+      0
+    );
+  } finally {
+    await new Promise((resolve) => replacementServer.close(resolve));
+    replacementDb.close();
+  }
 });
 
 test("rejects unauthenticated and non-admin access to administrator routes", async () => {

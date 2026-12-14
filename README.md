@@ -16,6 +16,16 @@ Keep the backend terminal running while you use either website. If it is stopped
 
 Set `HR_PORT` to choose a different HR frontend port; the default is `3003`. Set `ADMIN_PORT` to choose a different admin frontend port; the default is `3002`.
 
+## Creating HR accounts
+
+HR accounts require a one-time invitation for an existing active company. From the project root, run:
+
+```powershell
+npm --prefix backend run create:hr-invite -- "Company name"
+```
+
+Share the invitation code printed in the terminal with the HR account holder. The code expires after seven days and is entered on the HR signup page at [http://localhost:3003/signup](http://localhost:3003/signup).
+
 ## Available frontend scripts
 
 ### `npm start`

@@ -60,7 +60,8 @@ function issueTokens(db, userId) {
 function authenticateToken(db, token) {
   return db.prepare(`
     SELECT u.id AS uid, u.username, u.email, u.display_name AS displayName, u.role,
-           u.organization, u.company_id AS companyId, u.is_active AS isActive
+           u.organization, u.company_id AS companyId, u.is_active AS isActive,
+           u.created_at AS createdAt
     FROM sessions s
     JOIN users u ON u.id = s.user_id
     WHERE s.token_hash = ? AND s.expires_at > ? AND u.is_active = 1

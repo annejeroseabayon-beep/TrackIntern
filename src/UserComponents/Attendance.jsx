@@ -2,16 +2,21 @@ import React, { useEffect, useState } from "react";
 import StudentLayout from "./StudentLayout";
 import { apiFetch } from "../api";
 import "./Attendance.css";
-import "../UserPages/Home.css";
 
 const formatDate = (year, month, day) =>
   `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
+function localDateKey(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return formatDate(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
 function Attendance() {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState("");
-  const [proof, setProof] = useState(null);
   const [attendance, setAttendance] = useState({});
+  const [accountCreatedDate, setAccountCreatedDate] = useState("");
   const [loading, setLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -21,6 +26,8 @@ function Attendance() {
   const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
   const firstDay = new Date(year, month, 1).getDay();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const today = new Date();
+  const todayKey = formatDate(today.getFullYear(), today.getMonth(), today.getDate());
 
   useEffect(() => {
     let isMounted = true;
@@ -29,16 +36,29 @@ function Attendance() {
       setLoading(true);
       setError("");
       try {
-        const response = await apiFetch(`/api/attendance?month=${monthKey}`);
-        const data = await response.json();
-        if (!response.ok) {
-          throw new Error(data?.error || "Unable to load attendance.");
+        const [attendanceResponse, profileResponse] = await Promise.all([
+          apiFetch(`/api/attendance?month=${monthKey}`),
+          apiFetch("/api/auth/me"),
+        ]);
+        const [attendanceData, profile] = await Promise.all([
+          attendanceResponse.json(),
+          profileResponse.json(),
+        ]);
+        if (!attendanceResponse.ok) {
+          throw new Error(attendanceData?.error || "Unable to load attendance.");
         }
-        if (!Array.isArray(data?.attendance)) {
+        if (!profileResponse.ok) {
+          throw new Error(profile?.error || "Unable to load your profile.");
+        }
+        if (!Array.isArray(attendanceData?.attendance)) {
           throw new Error("The server returned an invalid attendance list.");
         }
+        if (typeof profile?.createdAt !== "string" || !localDateKey(profile.createdAt)) {
+          throw new Error("The server returned an invalid account creation date.");
+        }
         if (isMounted) {
-          setAttendance(Object.fromEntries(data.attendance.map((record) => [record.date, record])));
+          setAttendance(Object.fromEntries(attendanceData.attendance.map((record) => [record.date, record])));
+          setAccountCreatedDate(localDateKey(profile.createdAt));
         }
       } catch (loadError) {
         if (isMounted) setError(loadError.message || "Unable to load attendance.");
@@ -56,42 +76,31 @@ function Attendance() {
   const previousMonth = () => {
     setCurrentDate(new Date(year, month - 1, 1));
     setSelectedDate("");
-    setProof(null);
   };
 
   const nextMonth = () => {
     setCurrentDate(new Date(year, month + 1, 1));
     setSelectedDate("");
-    setProof(null);
   };
 
   const selectDay = (day) => {
     setSelectedDate(formatDate(year, month, day));
-    setProof(null);
     setError("");
   };
 
-  const handleImageUpload = (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      setError("Please choose an image file.");
-      setProof(null);
-      return;
-    }
-
-    setError("");
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (typeof reader.result === "string") setProof(reader.result);
-    };
-    reader.readAsDataURL(file);
-  };
+  function statusForDate(date) {
+    const record = attendance[date];
+    if (record?.status === "present" || record?.status === "late") return "present";
+    if (record?.status === "absent") return "absent";
+    if (record?.status === "excused") return "excused";
+    if (accountCreatedDate && date >= accountCreatedDate && date < todayKey) return "absent";
+    return "";
+  }
 
   const submitAttendance = async (event) => {
     event.preventDefault();
-    if (!selectedDate || !proof) {
-      setError("Please select a date and upload your proof.");
+    if (!selectedDate) {
+      setError("Please select a date.");
       return;
     }
     if (attendance[selectedDate]) {
@@ -112,7 +121,6 @@ function Attendance() {
         throw new Error(data?.error || "Unable to submit attendance.");
       }
       setAttendance((previous) => ({ ...previous, [data.date]: data }));
-      setProof(null);
     } catch (submitError) {
       setError(submitError.message || "Unable to submit attendance.");
     } finally {
@@ -126,60 +134,64 @@ function Attendance() {
     <StudentLayout>
       <section className="attendance-container" aria-labelledby="attendance-title">
         <h1 id="attendance-title">My Attendance</h1>
-        {error && <p role="alert">{error}</p>}
-        {loading && <p role="status">Loading attendance...</p>}
+        {error && <p className="attendance-error" role="alert">{error}</p>}
+        {loading && <p className="attendance-loading" role="status">Loading attendance...</p>}
 
-        <div className="calendar">
-          <div className="calendar-header">
-            <button type="button" onClick={previousMonth} aria-label="Previous month">❮</button>
-            <h2>{monthName} {year}</h2>
-            <button type="button" onClick={nextMonth} aria-label="Next month">❯</button>
+        <div className="attendance-dashboard">
+          <div className="calendar">
+            <div className="calendar-header">
+              <button type="button" onClick={previousMonth} aria-label="Previous month">❮</button>
+              <h2>{monthName} {year}</h2>
+              <button type="button" onClick={nextMonth} aria-label="Next month">❯</button>
+            </div>
+
+            <div className="calendar-grid">
+              {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+                <div className="calendar-day-name" key={day}>{day}</div>
+              ))}
+              {Array.from({ length: firstDay }).map((_, index) => (
+                <div key={`empty-${index}`} aria-hidden="true" />
+              ))}
+              {Array.from({ length: daysInMonth }, (_, index) => {
+                const day = index + 1;
+                const date = formatDate(year, month, day);
+                const status = statusForDate(date);
+                const label = status === "present" ? "Present" : status === "absent" ? "Absent" : status === "excused" ? "Excused" : "No attendance mark";
+                return (
+                  <button
+                    type="button"
+                    key={day}
+                    className={`calendar-date ${selectedDate === date ? "selected" : ""} ${status ? `calendar-date--${status}` : ""}`}
+                    onClick={() => selectDay(day)}
+                    aria-label={`${date}, ${label}`}
+                    aria-pressed={selectedDate === date}
+                  >
+                    {day}
+                    {status && (
+                      <span className={`attendance-mark attendance-mark--${status}`} aria-hidden="true">
+                        {status === "present" ? "✓" : status === "absent" ? "×" : "E"}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="calendar-grid">
-            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
-              <div className="calendar-day-name" key={day}>{day}</div>
-            ))}
-            {Array.from({ length: firstDay }).map((_, index) => (
-              <div key={`empty-${index}`} />
-            ))}
-            {Array.from({ length: daysInMonth }, (_, index) => {
-              const day = index + 1;
-              const date = formatDate(year, month, day);
-              return (
-                <button
-                  type="button"
-                  key={day}
-                  className={`calendar-date ${selectedDate === date ? "selected" : ""} ${attendance[date] ? "present" : ""}`}
-                  onClick={() => selectDay(day)}
-                  aria-pressed={selectedDate === date}
-                >
-                  {day}
-                  {attendance[date] && <span className="attendance-check">✓</span>}
-                </button>
-              );
-            })}
-          </div>
+          <form className="attendance-form" onSubmit={submitAttendance}>
+            <h2>Mark Attendance</h2>
+            <p className="attendance-selected-date">Selected date: <strong>{selectedDate || "No date selected"}</strong></p>
+            <p className="attendance-instructions">Select a date and mark yourself present. No login proof is needed.</p>
+            <button type="submit" disabled={isSubmitting || loading || !selectedDate || Boolean(attendance[selectedDate])}>
+              {isSubmitting ? "Submitting..." : attendance[selectedDate] ? "Attendance recorded" : "Mark Present"}
+            </button>
+          </form>
         </div>
 
-        <form className="attendance-upload" onSubmit={submitAttendance}>
-          <h2>Submit Attendance</h2>
-          <p>Selected Date: {selectedDate || "No date selected"}</p>
-          <label htmlFor="proof-upload">Upload Login Proof</label>
-          <input type="file" id="proof-upload" accept="image/*" onChange={handleImageUpload} />
-          {proof && (
-            <div className="proof-preview">
-              <img src={proof} alt="Attendance proof preview" />
-            </div>
-          )}
-          <button type="submit" disabled={isSubmitting || loading}>
-            {isSubmitting ? "Submitting..." : "Submit Attendance"}
-          </button>
-        </form>
-
-        <div className="attendance-legend">
-          <span className="legend-present">✓</span>
-          Attendance Submitted
+        <div className="attendance-legend" role="group" aria-label="Attendance calendar legend">
+          <span className="attendance-legend-item"><span className="legend-mark legend-mark--present" aria-hidden="true">✓</span>Present</span>
+          <span className="attendance-legend-item"><span className="legend-mark legend-mark--absent" aria-hidden="true">×</span>Absent</span>
+          <span className="attendance-legend-item"><span className="legend-mark legend-mark--excused" aria-hidden="true">E</span>Excused</span>
         </div>
       </section>
     </StudentLayout>
