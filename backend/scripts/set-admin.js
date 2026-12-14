@@ -3,19 +3,22 @@ require("dotenv").config();
 const { openDatabase } = require("../database");
 
 async function main() {
-  const username = process.argv[2];
-  if (!username) {
-    throw new Error("Usage: npm run set-admin -- username");
+  const identity = process.argv[2];
+  if (!identity) {
+    throw new Error("Usage: npm run set-admin -- email-or-username");
   }
 
   const db = await openDatabase();
   try {
-    const result = db.prepare("UPDATE users SET role = 'admin', updated_at = ? WHERE username = ? COLLATE NOCASE")
-      .run(new Date().toISOString(), username.trim());
+    const column = identity.includes("@") ? "email" : "username";
+    const result = db.prepare(`
+      UPDATE users SET role = 'admin', updated_at = ?
+      WHERE ${column} = ? COLLATE NOCASE
+    `).run(new Date().toISOString(), identity.trim());
     if (result.changes === 0) {
-      throw new Error(`No account found for ${username}. Register the account before assigning administrator access.`);
+      throw new Error(`No account found for ${identity}. Register the account before assigning administrator access.`);
     }
-    console.log(`Administrator role assigned to ${username.trim()}.`);
+    console.log(`Administrator role assigned to ${identity.trim()}.`);
   } finally {
     db.close();
   }

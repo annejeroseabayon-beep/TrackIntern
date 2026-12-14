@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../api';
 import './UserList.css';
 
-const USERS_API_URL = '/api/directory';
+const USERS_API_URL = '/api/users?limit=100';
 
 const SAMPLE_USERS = [
     { uid: 'sample-amara', displayName: 'Amara Santos', username: 'amarasantos', isOnline: true, isMock: true },
@@ -23,6 +23,7 @@ const getStoredUser = () => {
 
 const UserList = ({ onMessageUser, onSelectUser, selectedUserId }) => {
     const [currentUser] = useState(getStoredUser);
+    const authUserId = currentUser?.uid;
     const [users, setUsers] = useState([]);
     const [isShowingSampleUsers, setIsShowingSampleUsers] = useState(false);
     const [search, setSearch] = useState('');
@@ -36,7 +37,7 @@ const UserList = ({ onMessageUser, onSelectUser, selectedUserId }) => {
         let isMounted = true;
 
         const loadUsers = async () => {
-            if (!currentUser?.uid) {
+            if (!authUserId) {
                 if (isMounted) {
                     setError('Log in to view people.');
                     setLoading(false);
@@ -81,7 +82,7 @@ const UserList = ({ onMessageUser, onSelectUser, selectedUserId }) => {
         return () => {
             isMounted = false;
         };
-    }, [currentUser]);
+    }, [authUserId]);
 
     useEffect(() => {
         setActiveUserId(selectedUserId ?? null);
@@ -142,7 +143,7 @@ const UserList = ({ onMessageUser, onSelectUser, selectedUserId }) => {
                 id="user-list-search"
                 className="user-list__search"
                 type="search"
-                placeholder="Search by name or email"
+                placeholder="Search by name or username"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
             />

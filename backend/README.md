@@ -19,12 +19,12 @@ To make a consistent database backup without overwriting an existing file, run `
 
 ## Authentication
 
-- `POST /api/auth/register` — JSON `{ "username": "...", "password": "...", "displayName": "..." }`. Creates a regular user and profile. Usernames are 3-30 letters, numbers, periods, underscores, or hyphens; uniqueness is case-insensitive. Passwords must be at least 8 characters.
-- `POST /api/auth/login` — JSON `{ "username": "...", "password": "..." }`. Sets HttpOnly access and refresh cookies and returns the account profile.
+- `POST /api/auth/register` — JSON `{ "username": "...", "password": "..." }`. Creates a regular user and profile. Usernames are 3-30 letters, numbers, periods, underscores, or hyphens; uniqueness is case-insensitive. Passwords must be at least 8 characters. Legacy email-based registration remains available to existing integrations.
+- `POST /api/auth/login` — JSON `{ "username": "...", "password": "..." }`. Sets HttpOnly access and refresh cookies and returns the account profile. Accounts created with email-based registration may continue to sign in with their email or generated username.
 - `POST /api/auth/refresh` — rotates the HttpOnly cookies using the refresh cookie.
 - `POST /api/auth/logout` — revokes the current session and clears authentication cookies.
 - `GET /api/auth/me` — requires the access cookie. Returns the current user's profile.
-- `GET /api/users` — administrator only; lists up to 100 profiles (`?limit=50`).
+- `GET /api/users` — any signed-in user; lists up to 100 public profiles (`?limit=50`) for the people and messaging screens.
 - `GET /api/users/:uid` — user may read their own profile; administrators may read any profile.
 - `PATCH /api/users/:uid` — user may update their own `displayName`; administrators may update any profile's `displayName`.
 
@@ -48,9 +48,9 @@ All routes require the access cookie. Regular signed-in users can list categorie
 
 All routes require an access token. Administrators manage all attendance records; regular users can only read their own.
 
-- `GET /api/attendance` — list records; administrators may filter by `userId`, all users may filter by `date` (`YYYY-MM-DD`), and either may set `limit`.
+- `GET /api/attendance` — list records; administrators may filter by `userId`, all users may filter by `date` (`YYYY-MM-DD`) or `month` (`YYYY-MM`), and either may set `limit`.
 - `GET /api/attendance/:id` — read a record if authorized.
-- `POST /api/attendance` — administrator; JSON `{ "userId": "...", "date": "YYYY-MM-DD", "status": "present|absent|late|excused", "note": "..." }`. A user can have one record per date; duplicates return `409`. Status defaults to `present`.
+- `POST /api/attendance` — administrators can record any user's attendance using `{ "userId": "...", "date": "YYYY-MM-DD", "status": "present|absent|late|excused", "note": "..." }`. Regular users may submit their own `present` attendance using `{ "date": "YYYY-MM-DD" }`; the server derives their user ID from the authenticated session. A user can have one record per date; duplicates return `409`.
 - `PATCH /api/attendance/:id` — administrator; update `status` and/or `note`. The user and date are immutable.
 - `DELETE /api/attendance/:id` — administrator.
 
@@ -63,9 +63,9 @@ All routes require an access token. Conversations are one-to-one, and only the t
 - `GET /api/conversations/:id/messages` — list the most recent messages (`?limit=50`).
 - `POST /api/conversations/:id/messages` — send a message; JSON `{ "text": "..." }`.
 
-The database stores users, categories, internships, attendance, conversations, messages, and token sessions. Roles are read from the database, never from client-supplied values. The API accepts JSON request bodies up to 20 KB; list endpoints accept `limit` values from 1 to 100. `/api/health` is a liveness check.
+The database stores users, categories, internships, attendance, conversations, messages, and token sessions. Attendance proof images remain a local preview in the browser and are not uploaded or stored. Roles are read from the database, never from client-supplied values. The API accepts JSON request bodies up to 20 KB; list endpoints accept `limit` values from 1 to 100. `/api/health` is a liveness check.
 
-Existing Firebase accounts and records are not imported. Existing SQLite email accounts are migrated by using the email's local part as the username; duplicates receive a numeric suffix. Administrator roles are preserved.
+Existing Firebase accounts and records are not imported. Existing SQLite email accounts are migrated by using the email's local part as the username; their email addresses, password hashes, related records, and administrator roles are preserved. Existing username databases gain an optional email column. New username-based accounts do not require an email address.
 
 ## Tests
 

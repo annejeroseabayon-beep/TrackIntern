@@ -1,23 +1,37 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../api";
 
+async function readJson(response, fallbackMessage) {
+  const responseText = await response.text();
+  let data;
+
+  try {
+    data = responseText ? JSON.parse(responseText) : {};
+  } catch {
+    throw new Error(
+      response.ok ? "The server returned an invalid response." : fallbackMessage
+    );
+  }
+
+  if (!response.ok) {
+    throw new Error(data?.error || fallbackMessage);
+  }
+  return data;
+}
+
 async function fetchMessages(conversationId) {
   const response = await apiFetch(
     `/api/conversations/${encodeURIComponent(conversationId)}/messages`
   );
-  const data = await response.json();
+  const data = await readJson(response, "Unable to load messages.");
 
-  if (!response.ok) {
-    throw new Error(data?.error || "Unable to load messages.");
-  }
   if (!Array.isArray(data.messages)) {
     throw new Error("The server returned an invalid message list.");
   }
-
   return data.messages;
 }
 
-export default function Messages({
+export default function Messaging({
   conversationId,
   currentUserId,
   otherUser,
@@ -26,9 +40,14 @@ export default function Messages({
   const [messages, setMessages] = useState([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSending, setIsSending] = useState(false);
 
   useEffect(() => {
     let isMounted = true;
+    setMessages([]);
+    setIsLoading(true);
+    setError("");
 
     async function loadMessages() {
       try {
@@ -41,6 +60,8 @@ export default function Messages({
         if (isMounted) {
           setError(loadError.message || "Unable to load messages.");
         }
+      } finally {
+        if (isMounted) setIsLoading(false);
       }
     }
 
@@ -56,8 +77,10 @@ export default function Messages({
   async function sendMessage(event) {
     event.preventDefault();
     const text = message.trim();
-    if (!text) return;
+    if (!text || !conversationId || isSending) return;
 
+    setIsSending(true);
+    setError("");
     try {
       const response = await apiFetch(
         `/api/conversations/${encodeURIComponent(conversationId)}/messages`,
@@ -67,10 +90,9 @@ export default function Messages({
           body: JSON.stringify({ text }),
         }
       );
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data?.error || "Unable to send your message.");
+      const data = await readJson(response, "Unable to send your message.");
+      if (typeof data.id !== "string" || typeof data.senderId !== "string") {
+        throw new Error("The server returned an invalid message.");
       }
 
       setMessages((previousMessages) =>
@@ -79,20 +101,27 @@ export default function Messages({
           : [...previousMessages, data]
       );
       setMessage("");
-      setError("");
     } catch (sendError) {
       setError(sendError.message || "Unable to send your message.");
+    } finally {
+      setIsSending(false);
     }
   }
+
+  const recipientName = otherUser?.username || otherUser?.displayName || "your contact";
 
   return (
     <section className="messages-content" aria-labelledby="messages-title">
       <button className="messages-back" type="button" onClick={onBack}>
         Back to Inbox
       </button>
-      <h1 id="messages-title">Chat with {otherUser.username}</h1>
+      <h1 id="messages-title">Chat with {recipientName}</h1>
+
+      {error && <p role="alert">{error}</p>}
 
       <div className="messages-list" aria-live="polite">
+        {isLoading && <p role="status">Loading messages...</p>}
+        {!isLoading && messages.length === 0 && <p>No messages yet. Start the conversation.</p>}
         {messages.map((item) => (
           <p
             key={item.id}
@@ -103,15 +132,20 @@ export default function Messages({
         ))}
       </div>
 
-      {error && <p role="alert">{error}</p>}
-
       <form onSubmit={sendMessage}>
+        <label className="jobs-visually-hidden" htmlFor="message-text">Message</label>
         <input
+          id="message-text"
           value={message}
           onChange={(event) => setMessage(event.target.value)}
           placeholder="Type a message..."
+          maxLength={4000}
+          autoComplete="off"
+          required
         />
-        <button type="submit">Send</button>
+        <button type="submit" disabled={!message.trim() || isSending}>
+          {isSending ? "Sending..." : "Send"}
+        </button>
       </form>
     </section>
   );

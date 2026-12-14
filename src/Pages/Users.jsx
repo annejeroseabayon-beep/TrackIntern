@@ -1,9 +1,8 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import UserList from '../Components/UserList';
-import StudentLayout from '../Components/StudentLayout';
-import { apiFetch } from '../api';
-import './Home.css';
+import { useNavigate } from "react-router-dom";
+import UserList from "../Components/UserList";
+import StudentLayout from "../Components/StudentLayout";
+import { apiFetch } from "../api";
+import "./Home.css";
 
 const Users = () => {
     const navigate = useNavigate();
@@ -11,24 +10,24 @@ const Users = () => {
     const startConversation = async (user) => {
         const recipientUid = user.uid ?? user.id ?? user.userId ?? user._id;
         if (!recipientUid || user.isMock) {
-            throw new Error('This sample profile cannot start a conversation.');
+            throw new Error("This sample profile cannot start a conversation.");
         }
 
-        const response = await apiFetch('/api/conversations', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+        const response = await apiFetch("/api/conversations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ recipientUid }),
         });
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(data?.error || 'Unable to start a conversation.');
+            throw new Error(data?.error || "Unable to start a conversation.");
         }
-        if (typeof data?.id !== 'string' || !data.id) {
-            throw new Error('The server returned an invalid conversation.');
+        if (typeof data?.id !== "string" || !data.id) {
+            throw new Error("The server returned an invalid conversation.");
         }
 
-        const username = user.displayName || user.username || user.name || user.email || 'User';
+        const username = user.displayName || user.username || user.name || user.email || "User";
         navigate(`/messages/${encodeURIComponent(data.id)}`, {
             state: { otherUser: { userId: recipientUid, username } },
         });
@@ -39,7 +38,7 @@ const Users = () => {
             <section className="people-content" aria-labelledby="people-title">
                 <p className="jobs-eyebrow">COMMUNITY</p>
                 <h1 id="people-title">People</h1>
-                <p>Find other TrackIntern users by name or email.</p>
+                <p>Find other TrackIntern users by name or username.</p>
                 <UserList onMessageUser={startConversation} />
             </section>
         </StudentLayout>
