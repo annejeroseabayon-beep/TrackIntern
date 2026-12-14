@@ -4,6 +4,8 @@ const {
   isValidDate,
   isValidEmail,
   parseLimit,
+  parseOffset,
+  validateApplication,
   validateAttendance,
   validateCategory,
   validateInternship,
@@ -50,6 +52,20 @@ test("requires a user, real date, and allowed status for attendance", () => {
   );
   assert.match(validateAttendance({ userId: "uid-1", date: "2026-12-06", status: "remote" }).error, /status/);
   assert.match(validateAttendance({ userId: "uid-1", date: "2026-02-30" }).error, /YYYY-MM-DD/);
+});
+
+test("validates application submissions, HR status updates, and pagination offsets", () => {
+  assert.deepEqual(validateApplication({ internshipId: "it-frontend" }).value, {
+    internshipId: "it-frontend",
+  });
+  assert.match(validateApplication({ internshipId: "it-frontend", status: "Accepted" }).error, /Unknown field/);
+  assert.match(validateApplication({}, true).error, /status/);
+  assert.deepEqual(validateApplication({ status: "Under review" }, true).value, {
+    status: "Under review",
+  });
+  assert.equal(parseOffset("25").value, 25);
+  assert.equal(parseOffset(undefined).value, 0);
+  assert.match(parseOffset("-1").error, /non-negative integer/);
 });
 
 test("limits message content and pagination bounds", () => {

@@ -1,0 +1,134 @@
+[
+  {
+    "id": "it-frontend",
+    "title": "Frontend Developer Intern",
+    "company": "Brightbyte Studio",
+    "category": "Information Technology",
+    "location": "Makati City",
+    "schedule": "Hybrid",
+    "allowance": "₱8,000 / month",
+    "description": "Help build responsive web experiences and learn from a collaborative product team.",
+    "tags": ["React", "UI development", "Web"]
+  },
+  {
+    "id": "it-qa",
+    "title": "Software QA Intern",
+    "company": "Pixeltrail Technologies",
+    "category": "Information Technology",
+    "location": "Taguig City",
+    "schedule": "Hybrid",
+    "allowance": "₱7,000 / month",
+    "description": "Test new app features, document bugs, and help the team improve product quality.",
+    "tags": ["Software testing", "QA", "Documentation"]
+  },
+  {
+    "id": "it-support",
+    "title": "IT Support Intern",
+    "company": "Metroline Solutions",
+    "category": "Information Technology",
+    "location": "Manila",
+    "schedule": "On-site",
+    "allowance": "₱6,500 / month",
+    "description": "Assist with device setup, basic troubleshooting, and internal technical support requests.",
+    "tags": ["Troubleshooting", "Hardware", "Help desk"]
+  },
+  {
+    "id": "accountancy-audit",
+    "title": "Audit Assistant Intern",
+    "company": "Northstar Accounting Co.",
+    "category": "Accountancy",
+    "location": "Quezon City",
+    "schedule": "On-site",
+    "allowance": "₱6,000 / month",
+    "description": "Help prepare audit schedules, organize supporting documents, and check transaction records.",
+    "tags": ["Auditing", "Excel", "Documentation"]
+  },
+  {
+    "id": "accountancy-tax",
+    "title": "Tax Preparation Intern",
+    "company": "Ledger & Lane Advisory",
+    "category": "Accountancy",
+    "location": "Makati City",
+    "schedule": "Hybrid",
+    "allowance": "₱7,000 / month",
+    "description": "Support the tax team with research, client files, and preparation of basic tax worksheets.",
+    "tags": ["Tax", "Research", "Spreadsheets"]
+  },
+  {
+    "id": "accountancy-payables",
+    "title": "Accounts Payable Intern",
+    "company": "Cedar Retail Group",
+    "category": "Accountancy",
+    "location": "Pasig City",
+    "schedule": "On-site",
+    "allowance": "₱5,500 / month",
+    "description": "Assist with invoice tracking, payment records, and routine account reconciliations.",
+    "tags": ["Bookkeeping", "Invoices", "Reconciliation"]
+  },
+  {
+    "id": "civil-site",
+    "title": "Construction Site Intern",
+    "company": "Groundwork Design Group",
+    "category": "Civil Engineering",
+    "location": "Pasig City",
+    "schedule": "On-site",
+    "allowance": "₱7,500 / month",
+    "description": "Join site visits, update daily progress logs, and support project engineers with documentation.",
+    "tags": ["Site work", "Construction", "Reports"]
+  },
+  {
+    "id": "civil-cad",
+    "title": "CAD Drafting Intern",
+    "company": "Arcstone Infrastructure",
+    "category": "Civil Engineering",
+    "location": "Mandaluyong City",
+    "schedule": "Hybrid",
+    "allowance": "₱8,000 / month",
+    "description": "Assist the design team with drawing revisions and organized plan-set preparation.",
+    "tags": ["AutoCAD", "Drafting", "Design"]
+  },
+  {
+    "id": "civil-quantity",
+    "title": "Quantity Surveying Intern",
+    "company": "Buildwell Contractors",
+    "category": "Civil Engineering",
+    "location": "Taguig City",
+    "schedule": "On-site",
+    "allowance": "₱6,500 / month",
+    "description": "Help measure quantities, organize estimates, and keep project cost records up to date.",
+    "tags": ["Estimating", "Cost tracking", "Excel"]
+  },
+  {
+    "id": "hospitality-front-desk",
+    "title": "Front Office Intern",
+    "company": "Harborlight Hotel",
+    "category": "Hospitality Management",
+    "location": "Manila",
+    "schedule": "On-site",
+    "allowance": "₱5,500 / month",
+    "description": "Learn front desk operations while assisting guests with check-in and general enquiries.",
+    "tags": ["Guest services", "Front office", "Communication"]
+  },
+  {
+    "id": "hospitality-events",
+    "title": "Events Coordination Intern",
+    "company": "The Garden Venue",
+    "category": "Hospitality Management",
+    "location": "Quezon City",
+    "schedule": "On-site",
+    "allowance": "₱6,000 / month",
+    "description": "Support event preparations, supplier coordination, and on-the-day guest arrangements.",
+    "tags": ["Events", "Coordination", "Customer care"]
+  },
+  {
+    "id": "hospitality-food",
+    "title": "Food and Beverage Intern",
+    "company": "Saffron Table Group",
+    "category": "Hospitality Management",
+    "location": "Makati City",
+    "schedule": "On-site",
+    "allowance": "₱5,000 / month",
+    "description": "Get hands-on experience supporting restaurant service and daily hospitality operations.",
+    "tags": ["Food service", "Restaurant", "Operations"]
+  }
+]

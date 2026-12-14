@@ -116,6 +116,20 @@ test("registers username accounts, rejects duplicates, and authenticates with Ht
   });
   assert.equal(badPassword.status, 401);
 
+  const studentHRLogin = await postJson("/api/auth/hr-login", {
+    username: "person",
+    password: "password123",
+  });
+  assert.equal(studentHRLogin.status, 401);
+  assert.equal(studentHRLogin.headers.get("set-cookie"), null);
+
+  const adminHRLogin = await postJson("/api/auth/hr-login", {
+    username: "admin",
+    password: "password123",
+  });
+  assert.equal(adminHRLogin.status, 200);
+  assert.equal((await adminHRLogin.json()).role, "admin");
+
   const profile = await fetch(`${baseUrl}/api/auth/me`, {
     headers: { Cookie: user.cookieHeader },
   });
@@ -217,6 +231,115 @@ test("stores categories and internships in SQLite while enforcing listing permis
   assert.equal(forbiddenClosed.status, 403);
 });
 
+test("lets students apply once and restricts application review to administrators", async () => {
+  const unauthenticated = await fetch(`${baseUrl}/api/applications`);
+  assert.equal(unauthenticated.status, 401);
+
+  const invalidListing = await postJson("/api/applications", { internshipId: "missing-internship" }, user);
+  assert.equal(invalidListing.status, 404);
+
+  const created = await postJson("/api/applications", { internshipId: "it-frontend" }, user);
+  assert.equal(created.status, 201);
+  const application = await created.json();
+  assert.equal(application.userId, user.uid);
+  assert.equal(application.internshipTitle, "Frontend Developer Intern");
+  assert.equal(application.status, "Applied");
+
+  const duplicate = await postJson("/api/applications", { internshipId: "it-frontend" }, user);
+  assert.equal(duplicate.status, 409);
+
+  const ownApplications = await fetch(`${baseUrl}/api/applications?limit=1`, {
+    headers: { Cookie: user.cookieHeader },
+  });
+  const ownData = await ownApplications.json();
+  assert.equal(ownData.total, 1);
+  assert.equal(ownData.counts.Applied, 1);
+  assert.deepEqual(ownData.applications.map(({ id }) => id), [application.id]);
+
+  const outsiderApplications = await fetch(`${baseUrl}/api/applications`, {
+    headers: { Cookie: outsider.cookieHeader },
+  });
+  assert.equal((await outsiderApplications.json()).total, 0);
+
+  const forbiddenUpdate = await fetch(`${baseUrl}/api/applications/${application.id}`, {
+    method: "PATCH",
+    headers: {
+      Cookie: user.cookieHeader,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ status: "Accepted" }),
+  });
+  assert.equal(forbiddenUpdate.status, 403);
+
+  const invalidStatus = await fetch(`${baseUrl}/api/applications/${application.id}`, {
+    method: "PATCH",
+    headers: {
+      Cookie: admin.cookieHeader,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ status: "Maybe" }),
+  });
+  assert.equal(invalidStatus.status, 400);
+
+  const updated = await fetch(`${baseUrl}/api/applications/${application.id}`, {
+    method: "PATCH",
+    headers: {
+      Cookie: admin.cookieHeader,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ status: "Under review" }),
+  });
+  assert.equal(updated.status, 200);
+  assert.equal((await updated.json()).status, "Under review");
+
+  const allApplications = await fetch(`${baseUrl}/api/applications?status=Under%20review`, {
+    headers: { Cookie: admin.cookieHeader },
+  });
+  const allData = await allApplications.json();
+  assert.equal(allData.total, 1);
+  assert.equal(allData.counts["Under review"], 1);
+
+  const invalidOffset = await fetch(`${baseUrl}/api/applications?offset=-1`, {
+    headers: { Cookie: admin.cookieHeader },
+  });
+  assert.equal(invalidOffset.status, 400);
+});
+
+test("resolves database internships and blocks applications after a listing closes", async () => {
+  const categoryResponse = await postJson("/api/categories", { name: "Design" }, admin);
+  assert.equal(categoryResponse.status, 201);
+  const category = await categoryResponse.json();
+  const internshipResponse = await postJson("/api/internships", {
+    title: "Design Intern",
+    organization: "Example Studio",
+    categoryId: category.id,
+    description: "Support the design team.",
+  }, admin);
+  assert.equal(internshipResponse.status, 201);
+  const internship = await internshipResponse.json();
+
+  const applicationResponse = await postJson("/api/applications", {
+    internshipId: internship.id,
+  }, user);
+  assert.equal(applicationResponse.status, 201);
+  assert.equal((await applicationResponse.json()).organization, "Example Studio");
+
+  const closeResponse = await fetch(`${baseUrl}/api/internships/${internship.id}`, {
+    method: "PATCH",
+    headers: {
+      Cookie: admin.cookieHeader,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ status: "closed" }),
+  });
+  assert.equal(closeResponse.status, 200);
+
+  const closedApplication = await postJson("/api/applications", {
+    internshipId: internship.id,
+  }, outsider);
+  assert.equal(closedApplication.status, 409);
+});
+
 test("keeps attendance records private and prevents duplicate user-date entries", async () => {
   const created = await postJson("/api/attendance", {
     userId: user.uid,
@@ -275,6 +398,26 @@ test("lets users submit their own attendance and browse it by month", async () =
     "2026-12-07",
   ]);
 
+  const firstAdminPage = await fetch(
+    `${baseUrl}/api/attendance?month=2026-12&limit=1&offset=0`,
+    { headers: { Cookie: admin.cookieHeader } }
+  );
+  const firstAdminPageData = await firstAdminPage.json();
+  assert.equal(firstAdminPageData.total, 2);
+  assert.equal(firstAdminPageData.attendance.length, 1);
+  assert.equal(firstAdminPageData.attendance[0].username, "person");
+
+  const secondAdminPage = await fetch(
+    `${baseUrl}/api/attendance?month=2026-12&limit=1&offset=1`,
+    { headers: { Cookie: admin.cookieHeader } }
+  );
+  assert.equal((await secondAdminPage.json()).attendance.length, 1);
+
+  const invalidOffset = await fetch(`${baseUrl}/api/attendance?offset=-1`, {
+    headers: { Cookie: admin.cookieHeader },
+  });
+  assert.equal(invalidOffset.status, 400);
+
   const invalidMonth = await fetch(`${baseUrl}/api/attendance?month=2026-13`, {
     headers: { Cookie: user.cookieHeader },
   });
@@ -325,18 +468,29 @@ test("rejects malformed JSON with an API JSON error", async () => {
 });
 
 test("limits repeated failed login attempts", async () => {
-  for (let attempt = 0; attempt < 6; attempt += 1) {
-    const response = await postJson("/api/auth/login", {
-      username: "person",
-      password: "wrong-password",
+  const isolatedServer = createApp({ db }).listen(0);
+  await new Promise((resolve) => isolatedServer.once("listening", resolve));
+  const isolatedUrl = `http://127.0.0.1:${isolatedServer.address().port}`;
+  try {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
+      const response = await fetch(`${isolatedUrl}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: "person", password: "wrong-password" }),
+      });
+      assert.equal(response.status, 401);
+    }
+    const limited = await fetch(`${isolatedUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: "person", password: "wrong-password" }),
     });
-    assert.equal(response.status, 401);
+    assert.equal(limited.status, 429);
+  } finally {
+    await new Promise((resolve, reject) => {
+      isolatedServer.close((error) => (error ? reject(error) : resolve()));
+    });
   }
-  const limited = await postJson("/api/auth/login", {
-    username: "person",
-    password: "wrong-password",
-  });
-  assert.equal(limited.status, 429);
 });
 
 test("closes the API test server and in-memory database", async () => {
@@ -426,7 +580,7 @@ test("migrates existing email accounts to usernames without losing email or rela
     assert.equal(migrated.prepare("SELECT password_hash FROM users WHERE id = ?").get("user-a").password_hash, "hash-a");
     assert.equal(migrated.prepare("SELECT COUNT(*) AS count FROM attendance").get().count, 1);
     assert.deepEqual(migrated.prepare("PRAGMA foreign_key_check").all(), []);
-    assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 3);
+    assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 4);
     migrated.close();
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
@@ -459,7 +613,7 @@ test("adds the email column to an existing username database", () => {
       const oldUser = migrated.prepare("SELECT username, email FROM users WHERE id = ?").get("old-user");
       assert.equal(oldUser.username, "old_user");
       assert.equal(oldUser.email, null);
-      assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 3);
+      assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 4);
       migrated.prepare(`
         INSERT INTO users (id, username, email, password_hash, created_at, updated_at)
         VALUES ('new-user', 'new_user', 'new@example.com', 'stored-hash', 'created', 'updated')

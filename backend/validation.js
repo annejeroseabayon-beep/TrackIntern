@@ -13,6 +13,7 @@ const internshipFields = [
 const attendanceFields = ["userId", "date", "status", "note"];
 const attendanceStatuses = new Set(["present", "absent", "late", "excused"]);
 const internshipStatuses = new Set(["open", "closed"]);
+const applicationStatuses = new Set(["Applied", "Under review", "Accepted", "Rejected"]);
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -199,6 +200,24 @@ function validateAttendance(body, partial = false) {
   return { value };
 }
 
+function validateApplication(body, partial = false) {
+  const allowedFields = partial ? ["status"] : ["internshipId"];
+  const fieldError = validateFields(body, allowedFields);
+  if (fieldError) {
+    return { error: fieldError };
+  }
+
+  if (partial) {
+    if (!applicationStatuses.has(body.status)) {
+      return { error: "status must be Applied, Under review, Accepted, or Rejected." };
+    }
+    return { value: { status: body.status } };
+  }
+
+  const internshipId = readText(body, "internshipId", { required: true, maxLength: 128 });
+  return internshipId.error ? internshipId : { value: { internshipId: internshipId.value } };
+}
+
 function validateMessage(body) {
   const fieldError = validateFields(body, ["text"]);
   if (fieldError) {
@@ -221,10 +240,25 @@ function parseLimit(value, defaultValue = 50) {
     : { error: "limit must be an integer between 1 and 100." };
 }
 
+function parseOffset(value) {
+  if (value === undefined) {
+    return { value: 0 };
+  }
+  if (!/^\d+$/.test(String(value))) {
+    return { error: "offset must be a non-negative integer." };
+  }
+  const offset = Number(value);
+  return Number.isSafeInteger(offset) && offset <= 1000000000
+    ? { value: offset }
+    : { error: "offset must be a non-negative integer." };
+}
+
 module.exports = {
   isValidDate,
   isValidEmail,
   parseLimit,
+  parseOffset,
+  validateApplication,
   validateAttendance,
   validateCategory,
   validateInternship,

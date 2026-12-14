@@ -1,6 +1,7 @@
 const { createHash, randomUUID } = require("crypto");
 const express = require("express");
 const { rateLimit } = require("express-rate-limit");
+const internshipCatalog = require("../src/data/internships.json");
 const {
   authenticateToken,
   hashPassword,
@@ -11,6 +12,8 @@ const {
 } = require("./auth");
 const {
   parseLimit,
+  parseOffset,
+  validateApplication,
   validateAttendance,
   validateCategory,
   validateInternship,
@@ -105,11 +108,30 @@ function attendanceRecord(row) {
   return {
     id: row.id,
     userId: row.userId,
+    username: row.username,
+    displayName: row.displayName,
     date: row.date,
     status: row.status,
     note: row.note,
     createdBy: row.createdBy,
     createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
+function applicationRecord(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    userId: row.userId,
+    username: row.username,
+    displayName: row.displayName,
+    internshipId: row.internshipId,
+    internshipTitle: row.internshipTitle,
+    organization: row.organization,
+    category: row.category,
+    status: row.status,
+    appliedAt: row.appliedAt,
     updatedAt: row.updatedAt,
   };
 }
@@ -150,6 +172,7 @@ const internshipColumns = {
   status: "status",
 };
 const MIN_PASSWORD_LENGTH = 8;
+const applicationStatuses = ["Applied", "Under review", "Accepted", "Rejected"];
 
 function readCookie(req, name) {
   const prefix = `${name}=`;
@@ -304,7 +327,7 @@ function createApp({ db }) {
     });
   }));
 
-  app.post("/api/auth/login", loginLimiter, asyncRoute(async (req, res) => {
+  const handleLogin = async (req, res, adminOnly = false) => {
     const body = req.body || {};
     const identity = body.email !== undefined ? body.email : body.username;
     if (
@@ -312,7 +335,7 @@ function createApp({ db }) {
       typeof body.password !== "string" ||
       body.password.length === 0
     ) {
-      return res.status(400).json({ error: "A valid email address and password are required." });
+      return res.status(400).json({ error: "A valid username or email address and password are required." });
     }
 
     const user = identity.includes("@")
@@ -324,8 +347,9 @@ function createApp({ db }) {
         SELECT id AS uid, username, email, display_name AS displayName, role, password_hash AS passwordHash
         FROM users WHERE username = ? COLLATE NOCASE
       `).get(identity.trim());
-    if (!user || !(await verifyPassword(body.password, user.passwordHash))) {
-      return res.status(401).json({ error: "Invalid email or password." });
+    const passwordMatches = user ? await verifyPassword(body.password, user.passwordHash) : false;
+    if (!user || !passwordMatches || (adminOnly && user.role !== "admin")) {
+      return res.status(401).json({ error: "Invalid username/email or password." });
     }
 
     const tokens = issueTokens(db, user.uid);
@@ -338,7 +362,10 @@ function createApp({ db }) {
       displayName: user.displayName,
       role: user.role,
     });
-  }));
+  };
+
+  app.post("/api/auth/login", loginLimiter, asyncRoute((req, res) => handleLogin(req, res)));
+  app.post("/api/auth/hr-login", loginLimiter, asyncRoute((req, res) => handleLogin(req, res, true)));
 
   app.post("/api/auth/refresh", refreshLimiter, (req, res) => {
     const refreshToken = readCookie(req, "trackintern_refresh");
@@ -571,6 +598,152 @@ function createApp({ db }) {
     return res.json(internshipRecord(row));
   });
 
+  app.get("/api/applications", requireAuth, (req, res) => {
+    const limit = readLimit(req, res);
+    if (limit === null) return;
+    const parsedOffset = parseOffset(req.query.offset);
+    if (parsedOffset.error) {
+      return res.status(400).json({ error: parsedOffset.error });
+    }
+
+    const scopeClauses = [];
+    const scopeValues = [];
+    if (req.user.role !== "admin") {
+      scopeClauses.push("a.user_id = ?");
+      scopeValues.push(req.user.uid);
+    }
+    const scopeWhere = scopeClauses.length ? `WHERE ${scopeClauses.join(" AND ")}` : "";
+    const clauses = [...scopeClauses];
+    const values = [...scopeValues];
+    if (req.query.status !== undefined) {
+      if (!applicationStatuses.includes(req.query.status)) {
+        return res.status(400).json({ error: "status is not a valid application status." });
+      }
+      clauses.push("a.status = ?");
+      values.push(req.query.status);
+    }
+    const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const total = db.prepare(`SELECT COUNT(*) AS count FROM applications a ${where}`).get(...values).count;
+    const counts = Object.fromEntries(applicationStatuses.map((status) => [status, 0]));
+    const countRows = db.prepare(`
+      SELECT a.status, COUNT(*) AS count
+      FROM applications a
+      ${scopeWhere}
+      GROUP BY a.status
+    `).all(...scopeValues);
+    for (const row of countRows) counts[row.status] = row.count;
+
+    const rows = db.prepare(`
+      SELECT a.id, a.user_id AS userId, u.username, u.display_name AS displayName,
+             a.internship_id AS internshipId, a.internship_title AS internshipTitle,
+             a.organization, a.category, a.status,
+             a.applied_at AS appliedAt, a.updated_at AS updatedAt
+      FROM applications a
+      JOIN users u ON u.id = a.user_id
+      ${where}
+      ORDER BY a.applied_at DESC, a.id
+      LIMIT ? OFFSET ?
+    `).all(...values, limit, parsedOffset.value);
+
+    return res.json({
+      applications: rows.map(applicationRecord),
+      total,
+      counts,
+      limit,
+      offset: parsedOffset.value,
+    });
+  });
+
+  app.post("/api/applications", requireAuth, (req, res) => {
+    if (req.user.role !== "user") {
+      return res.status(403).json({ error: "Only student accounts may apply to internships." });
+    }
+    const validated = validateApplication(req.body);
+    if (validated.error) {
+      return res.status(400).json({ error: validated.error });
+    }
+
+    const internship = db.prepare(`
+      SELECT i.id, i.title, i.organization, c.name AS category, i.status
+      FROM internships i
+      JOIN categories c ON c.id = i.category_id
+      WHERE i.id = ?
+    `).get(validated.value.internshipId);
+    const sampleInternship = internship
+      ? null
+      : internshipCatalog.find((item) => item.id === validated.value.internshipId);
+    const listing = internship || (sampleInternship && {
+      id: sampleInternship.id,
+      title: sampleInternship.title,
+      organization: sampleInternship.company,
+      category: sampleInternship.category,
+      status: "open",
+    });
+
+    if (!listing) {
+      return res.status(404).json({ error: "Internship not found." });
+    }
+    if (listing.status !== "open") {
+      return res.status(409).json({ error: "This internship is no longer accepting applications." });
+    }
+
+    const now = new Date().toISOString();
+    const applicationId = randomUUID();
+    const result = db.prepare(`
+      INSERT INTO applications (
+        id, user_id, internship_id, internship_title, organization, category,
+        status, applied_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, 'Applied', ?, ?)
+      ON CONFLICT (user_id, internship_id) DO NOTHING
+    `).run(
+      applicationId,
+      req.user.uid,
+      listing.id,
+      listing.title,
+      listing.organization,
+      listing.category,
+      now,
+      now
+    );
+    if (result.changes === 0) {
+      return res.status(409).json({ error: "You have already applied to this internship." });
+    }
+
+    const row = db.prepare(`
+      SELECT a.id, a.user_id AS userId, u.username, u.display_name AS displayName,
+             a.internship_id AS internshipId, a.internship_title AS internshipTitle,
+             a.organization, a.category, a.status,
+             a.applied_at AS appliedAt, a.updated_at AS updatedAt
+      FROM applications a
+      JOIN users u ON u.id = a.user_id
+      WHERE a.id = ?
+    `).get(applicationId);
+    return res.status(201).json(applicationRecord(row));
+  });
+
+  app.patch("/api/applications/:id", requireAuth, requireAdmin, requireDocumentId, (req, res) => {
+    const validated = validateApplication(req.body, true);
+    if (validated.error) {
+      return res.status(400).json({ error: validated.error });
+    }
+    const existing = db.prepare("SELECT id FROM applications WHERE id = ?").get(req.params.id);
+    if (!existing) {
+      return res.status(404).json({ error: "Application not found." });
+    }
+    db.prepare("UPDATE applications SET status = ?, updated_at = ? WHERE id = ?")
+      .run(validated.value.status, new Date().toISOString(), req.params.id);
+    const row = db.prepare(`
+      SELECT a.id, a.user_id AS userId, u.username, u.display_name AS displayName,
+             a.internship_id AS internshipId, a.internship_title AS internshipTitle,
+             a.organization, a.category, a.status,
+             a.applied_at AS appliedAt, a.updated_at AS updatedAt
+      FROM applications a
+      JOIN users u ON u.id = a.user_id
+      WHERE a.id = ?
+    `).get(req.params.id);
+    return res.json(applicationRecord(row));
+  });
+
   app.patch("/api/internships/:id", requireAuth, requireAdmin, requireDocumentId, (req, res) => {
     const validated = validateInternship(req.body, true);
     if (validated.error) return res.status(400).json({ error: validated.error });
@@ -601,6 +774,10 @@ function createApp({ db }) {
   app.get("/api/attendance", requireAuth, (req, res) => {
     const limit = readLimit(req, res);
     if (limit === null) return;
+    const parsedOffset = parseOffset(req.query.offset);
+    if (parsedOffset.error) {
+      return res.status(400).json({ error: parsedOffset.error });
+    }
     if (req.query.date && !isValidDate(String(req.query.date))) {
       return res.status(400).json({ error: "date must use YYYY-MM-DD format." });
     }
@@ -627,16 +804,27 @@ function createApp({ db }) {
       values.push(String(req.query.date));
     }
     if (req.query.month) {
-      clauses.push("date LIKE ?");
+      clauses.push("a.date LIKE ?");
       values.push(`${String(req.query.month)}-%`);
     }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+    const total = db.prepare(`SELECT COUNT(*) AS count FROM attendance a ${where}`).get(...values).count;
     const rows = db.prepare(`
-      SELECT id, user_id AS userId, date, status, note, created_by AS createdBy,
-             created_at AS createdAt, updated_at AS updatedAt
-      FROM attendance ${where} ORDER BY date DESC LIMIT ?
-    `).all(...values, limit);
-    return res.json({ attendance: rows.map(attendanceRecord) });
+      SELECT a.id, a.user_id AS userId, u.username, u.display_name AS displayName,
+             a.date, a.status, a.note, a.created_by AS createdBy,
+             a.created_at AS createdAt, a.updated_at AS updatedAt
+      FROM attendance a
+      JOIN users u ON u.id = a.user_id
+      ${where}
+      ORDER BY a.date DESC, a.id
+      LIMIT ? OFFSET ?
+    `).all(...values, limit, parsedOffset.value);
+    return res.json({
+      attendance: rows.map(attendanceRecord),
+      total,
+      limit,
+      offset: parsedOffset.value,
+    });
   });
 
   app.post("/api/attendance", requireAuth, (req, res) => {

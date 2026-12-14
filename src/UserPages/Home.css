@@ -1,0 +1,664 @@
+.jobs-header {
+    min-height: 76px;
+    padding: 0 clamp(20px, 7vw, 104px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #fff;
+    border-bottom: 1px solid #e8efed;
+}
+
+.jobs-nav {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+}
+
+.jobs-nav a {
+    color: #526761;
+    font-size: 14px;
+    font-weight: 650;
+    text-decoration: none;
+}
+
+.jobs-nav a:hover {
+    color: #187b67;
+}
+
+.people-content {
+    width: 100%;
+    min-height: 100vh;
+    box-sizing: border-box;
+    padding: 38px clamp(20px, 4vw, 56px) 28px;
+    display: flex;
+    flex-direction: column;
+}
+
+.people-content > h1 {
+    margin: 0;
+    color: #173c36;
+    font-size: clamp(26px, 3vw, 34px);
+}
+
+.profile-content {
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 46px 28px 60px;
+}
+
+.profile-card {
+    margin-top: 24px;
+    padding: 28px;
+    background: #fff;
+    border: 1px solid #e2ebe7;
+    border-radius: 14px;
+}
+
+.profile-card__avatar {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 18px;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    background: #187b67;
+    border-radius: 50%;
+    font-size: 25px;
+    font-weight: 750;
+}
+
+.profile-card h1 {
+    margin: 0;
+    color: #173c36;
+}
+
+.profile-card p {
+    color: #687a77;
+}
+
+.profile-back {
+    color: #187b67;
+    font-weight: 700;
+    text-decoration: none;
+}
+
+.inbox-content {
+    --messages-ink: #172b4d;
+    box-sizing: border-box;
+    width: min(calc(100% - 56px), 900px);
+    margin: 46px auto;
+    padding: clamp(28px, 4vw, 48px);
+    color: var(--messages-ink);
+    background: #fff;
+    border: 1px solid #e6ebf2;
+    border-radius: 22px;
+    box-shadow: 0 24px 70px rgba(34, 57, 91, 0.1);
+}
+
+.inbox-content .jobs-eyebrow {
+    color: #2864d7;
+}
+
+.inbox-content h1,
+.messages-content h1 {
+    margin: 0;
+    color: #172b4d;
+    font-size: clamp(26px, 3vw, 34px);
+    font-weight: 750;
+    letter-spacing: -0.045em;
+}
+
+.inbox-content > p:not(.jobs-eyebrow) {
+    color: #687995;
+}
+
+.inbox-conversation {
+    width: 100%;
+    margin-top: 12px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    color: #172b4d;
+    background: #fff;
+    border: 1px solid #e6ebf2;
+    border-radius: 12px;
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+    transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+
+.inbox-conversation:hover {
+    border-color: #b7ccef;
+    background: #f8faff;
+    box-shadow: 0 4px 12px rgba(34, 57, 91, 0.06);
+}
+
+.inbox-conversation span {
+    overflow: hidden;
+    color: #687995;
+    font-size: 13px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.inbox-conversation:focus-visible,
+.messages-back:focus-visible,
+.messages-content form button:focus-visible {
+    outline: 3px solid #8bb5ff;
+    outline-offset: 3px;
+}
+
+.messages-content {
+    --messages-ink: #172b4d;
+    box-sizing: border-box;
+    width: min(calc(100% - 56px), 1100px);
+    height: calc(100dvh - 64px);
+    min-width: 0;
+    min-height: 360px;
+    margin: 32px auto;
+    padding: clamp(24px, 4vw, 44px);
+    display: flex;
+    flex-direction: column;
+    color: var(--messages-ink);
+    background: #fff;
+    border: 1px solid #e6ebf2;
+    border-radius: 22px;
+    box-shadow: 0 24px 70px rgba(34, 57, 91, 0.1);
+}
+
+.messages-back,
+.messages-content form button {
+    min-height: 42px;
+    padding: 0 14px;
+    color: #173652;
+    background: #edf2f8;
+    border: 0;
+    border-radius: 9px;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: none;
+    transition: background 150ms ease, transform 150ms ease;
+}
+
+.messages-back {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+}
+
+.messages-back:hover {
+    background: #e3ebf5;
+    transform: translateY(-1px);
+}
+
+.messages-content h1 {
+    margin: 20px 0;
+}
+
+.messages-content > p[role="alert"] {
+    margin: 0 0 14px;
+    color: #b42318;
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.messages-list {
+    min-height: 0;
+    flex: 1;
+    padding: 18px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: #f6f8fc;
+    border: 1px solid #e6ebf2;
+    border-radius: 14px;
+}
+
+.messages-list > p:not(.message-bubble) {
+    margin: auto;
+    color: #687995;
+    text-align: center;
+}
+
+.message-bubble {
+    max-width: min(75%, 520px);
+    margin: 0;
+    padding: 10px 14px;
+    color: #344563;
+    background: #e8edf4;
+    border-radius: 12px 12px 12px 3px;
+    overflow-wrap: anywhere;
+}
+
+.message-bubble.is-mine {
+    align-self: flex-end;
+    color: #fff;
+    background: #173652;
+    border-radius: 12px 12px 3px 12px;
+}
+
+.messages-content form {
+    margin-top: 14px;
+    display: flex;
+    gap: 10px;
+}
+
+.messages-content form input {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 50px;
+    padding: 12px 14px;
+    flex: 1;
+    color: #172b4d;
+    background: #fff;
+    border: 1px solid #d5dce7;
+    border-radius: 10px;
+    outline: none;
+    font: inherit;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.messages-content form input::placeholder {
+    color: #8995a8;
+}
+
+.messages-content form input:focus {
+    border-color: #356fe0;
+    box-shadow: 0 0 0 4px rgba(53, 111, 224, 0.13);
+}
+
+.messages-content form button {
+    min-width: 86px;
+    color: #fff;
+    background: #173652;
+}
+
+.messages-content form button:hover:not(:disabled) {
+    background: #214969;
+    transform: translateY(-1px);
+}
+
+.messages-content form button:disabled {
+    cursor: wait;
+    opacity: 0.75;
+}
+
+.people-content h1 {
+    margin: 0;
+    color: #173c36;
+    font-size: clamp(26px, 3vw, 34px);
+}
+
+.people-content > p:not(.jobs-eyebrow) {
+    margin: 10px 0 24px;
+    color: #687a77;
+}
+
+.jobs-header__label {
+    color: #687a77;
+    font-size: 14px;
+}
+
+.jobs-eyebrow {
+    margin: 0 0 12px;
+    color: #3b9c84;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+}
+
+.jobs-content {
+    max-width: 1230px;
+    margin: 0 auto;
+    padding: 24px 28px 60px;
+}
+
+.jobs-section-heading {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+}
+
+.jobs-section-heading h2 {
+    margin: 0;
+    color: #173c36;
+    font-size: clamp(24px, 3vw, 30px);
+    letter-spacing: -0.7px;
+}
+
+.jobs-count {
+    padding: 8px 12px;
+    color: #526761;
+    background: #e8f1ee;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 650;
+}
+
+.jobs-filters {
+    margin: 0 0 26px;
+    display: flex;
+    gap: 12px;
+}
+
+.jobs-search,
+.jobs-category {
+    min-height: 46px;
+    display: flex;
+    align-items: center;
+    background: #fff;
+    border: 1px solid #dfe9e5;
+    border-radius: 10px;
+}
+
+.jobs-search {
+    flex: 1;
+    gap: 10px;
+    padding: 0 14px;
+}
+
+.jobs-search__icon {
+    color: #71847e;
+    font-size: 24px;
+    line-height: 1;
+}
+
+.jobs-search input,
+.jobs-category select {
+    width: 100%;
+    color: #263d36;
+    background: transparent;
+    border: 0;
+    outline: 0;
+    font: inherit;
+    font-size: 14px;
+}
+
+.jobs-search input::placeholder {
+    color: #8a9994;
+}
+
+.jobs-category {
+    width: min(260px, 35%);
+    padding: 0 13px;
+}
+
+.jobs-category select {
+    cursor: pointer;
+}
+
+.jobs-course + .jobs-course {
+    margin-top: 30px;
+}
+
+.jobs-course > h3 {
+    margin: 0 0 14px;
+    color: #315349;
+    font-size: 17px;
+    letter-spacing: -0.2px;
+}
+
+.jobs-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.job-card {
+    min-width: 0;
+    padding: 22px;
+    background: #fff;
+    border: 1px solid #e2ebe7;
+    border-radius: 14px;
+    box-shadow: 0 5px 16px rgba(27, 61, 52, 0.035);
+}
+
+.job-application-action {
+    margin-top: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+}
+
+.job-application-action button {
+    min-height: 38px;
+    padding: 0 16px;
+    color: #fff;
+    background: #187b67;
+    border: 0;
+    border-radius: 9px;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+}
+
+.job-application-action button:hover:not(:disabled) {
+    background: #146855;
+}
+
+.job-application-action button:focus-visible {
+    outline: 3px solid #8bb5ff;
+    outline-offset: 3px;
+}
+
+.job-application-action button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+.job-application-status {
+    color: #28725f;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.jobs-application-error {
+    margin: -8px 0 20px;
+    color: #b42318;
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.job-card__topline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.job-category {
+    color: #28725f;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.job-sample {
+    padding: 5px 8px;
+    color: #916621;
+    background: #fff4d8;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 750;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.job-card h3 {
+    margin: 17px 0 4px;
+    color: #1b342e;
+    font-size: 19px;
+    letter-spacing: -0.3px;
+}
+
+.job-company {
+    margin: 0;
+    color: #6b7b76;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.job-description {
+    min-height: 42px;
+    margin: 15px 0;
+    color: #5d6e68;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.job-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.job-tags span {
+    padding: 6px 9px;
+    color: #526761;
+    background: #f1f5f3;
+    border-radius: 6px;
+    font-size: 11px;
+}
+
+.job-card__demo {
+    color: #899791;
+    font-size: 11px;
+}
+
+.jobs-empty {
+    padding: 55px 20px;
+    text-align: center;
+    background: #fff;
+    border: 1px dashed #cfddd7;
+    border-radius: 14px;
+}
+
+.jobs-empty > span {
+    color: #388571;
+    font-size: 30px;
+}
+
+.jobs-empty h3 {
+    margin: 10px 0 5px;
+    color: #25433a;
+}
+
+.jobs-empty p {
+    margin: 0;
+    color: #71817a;
+    font-size: 13px;
+}
+
+.jobs-footer {
+    padding: 20px;
+    color: #7a8a84;
+    border-top: 1px solid #e4ece8;
+    text-align: center;
+    font-size: 12px;
+}
+
+.jobs-footer span {
+    margin: 0 5px;
+    color: #34a084;
+}
+
+.jobs-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+@media (max-width: 700px) {
+    .jobs-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 480px) {
+    .jobs-header {
+        min-height: 66px;
+    }
+
+    .jobs-header__label {
+        max-width: 120px;
+        text-align: right;
+        font-size: 12px;
+    }
+
+    .jobs-content {
+        padding: 20px 18px 44px;
+    }
+
+    .profile-content,
+    .inbox-content {
+        padding: 34px 18px 44px;
+    }
+
+    .inbox-content {
+        width: calc(100% - 32px);
+        margin: 28px auto;
+        border-radius: 18px;
+    }
+
+    .people-content {
+        padding: 28px 18px 20px;
+    }
+
+    .messages-content {
+        width: calc(100% - 24px);
+        height: calc(100dvh - 32px);
+        margin: 16px auto;
+        padding: 20px 16px;
+        border-radius: 18px;
+    }
+
+    .messages-content h1 {
+        margin: 16px 0;
+    }
+
+    .messages-content form {
+        gap: 8px;
+    }
+
+    .messages-content form button {
+        min-width: 72px;
+        padding: 0 10px;
+    }
+
+    .jobs-section-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .jobs-filters {
+        flex-direction: column;
+    }
+
+    .jobs-category {
+        width: auto;
+        min-height: 44px;
+    }
+
+    .job-card {
+        padding: 18px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .inbox-conversation,
+    .messages-back,
+    .messages-content form input,
+    .messages-content form button {
+        transition: none;
+    }
+}

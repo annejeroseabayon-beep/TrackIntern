@@ -2,13 +2,18 @@
 
 ## Run locally
 
-The website needs both the React frontend and the API server. Start each in a separate terminal from the project root:
+The website needs the API server and the relevant frontend. Start each in a separate terminal from the project root:
 
 1. Start the API with `npm run start:backend` (or `npm --prefix backend start`).
 2. Start the website with `npm start`.
 3. Open [http://localhost:3000](http://localhost:3000).
+4. Start the HR portal with `npm run start:hr` and open [http://localhost:3002](http://localhost:3002).
 
-Keep the backend terminal running while you use the website. If it is stopped, API requests such as login will fail.
+Both frontends use the same backend on port 3001. Student accounts can apply to internship listings from the student website. The HR portal has its own login and signup pages for administrators to review applications and update their status. HR signup creates a regular account; an administrator must grant it HR access before it can sign in. To grant access, register the account first, then run `npm --prefix backend run set-admin -- username`.
+
+Keep the backend terminal running while you use either website. If it is stopped, API requests such as login will fail.
+
+Set `HR_PORT` to choose a different HR frontend port; the default is `3002`.
 
 ## Available frontend scripts
 
@@ -19,6 +24,10 @@ Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
 
 The page will reload when you make changes.\
 You may also see any lint errors in the console.
+
+### `npm run start:hr`
+
+Runs the separate HR portal in development mode on port `3002` by default. It shares the backend with the student website and only accepts administrator credentials.
 
 ### `npm test`
 

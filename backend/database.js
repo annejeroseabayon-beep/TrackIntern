@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { DatabaseSync } = require("node:sqlite");
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 4;
 
 const schema = `
   CREATE TABLE IF NOT EXISTS users (
@@ -54,6 +54,22 @@ const schema = `
   );
   CREATE INDEX IF NOT EXISTS internships_category_idx ON internships(category_id);
   CREATE INDEX IF NOT EXISTS internships_status_idx ON internships(status);
+
+  CREATE TABLE IF NOT EXISTS applications (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    internship_id TEXT NOT NULL,
+    internship_title TEXT NOT NULL,
+    organization TEXT NOT NULL,
+    category TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'Applied'
+      CHECK (status IN ('Applied', 'Under review', 'Accepted', 'Rejected')),
+    applied_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (user_id, internship_id)
+  );
+  CREATE INDEX IF NOT EXISTS applications_status_date_idx ON applications(status, applied_at);
+  CREATE INDEX IF NOT EXISTS applications_user_date_idx ON applications(user_id, applied_at);
 
   CREATE TABLE IF NOT EXISTS attendance (
     id TEXT PRIMARY KEY,

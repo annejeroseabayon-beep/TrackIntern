@@ -2,11 +2,13 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
 import App from './App';
+import HRApp from './HRApp';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
+const isHRPortal = window.location.port === (process.env.REACT_APP_HR_PORT || '3002');
 root.render(
   <React.StrictMode>
-    <App />
+    {isHRPortal ? <HRApp /> : <App />}
   </React.StrictMode>
 );
 
