@@ -39,4 +39,23 @@ describe('UserList', () => {
         expect(alert.textContent).toContain('Directory unavailable.');
         expect(screen.queryByText('Amara Santos')).toBeNull();
     });
+
+    it('hides HR and administrator accounts from the People list', async () => {
+        apiFetch.mockResolvedValue({
+            ok: true,
+            json: async () => ({
+                users: [
+                    { uid: 'student-2', username: 'student', displayName: 'Student Person', role: 'user' },
+                    { uid: 'hr-1', username: 'hr', displayName: 'HR Person', role: 'hr' },
+                    { uid: 'admin-1', username: 'admin', displayName: 'Admin Person', role: 'admin' },
+                ],
+            }),
+        });
+
+        render(<UserList />);
+
+        expect(await screen.findByText('Student Person')).toBeTruthy();
+        expect(screen.queryByText('HR Person')).toBeNull();
+        expect(screen.queryByText('Admin Person')).toBeNull();
+    });
 });

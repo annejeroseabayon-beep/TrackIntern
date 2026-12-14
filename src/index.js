@@ -6,11 +6,10 @@ import HRApp from './HRApp';
 import AdminApp from './AdminApp';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
-const isAdminPortal = window.location.port === (process.env.REACT_APP_ADMIN_PORT || process.env.REACT_APP_HR_PORT || '3002');
-const isHRPortal = !isAdminPortal && window.location.port === '3002';
+const portalApp = process.env.REACT_APP_PORTAL_APP;
 root.render(
   <React.StrictMode>
-    {isAdminPortal ? <AdminApp /> : (isHRPortal ? <HRApp /> : <App />)}
+    {portalApp === 'admin' ? <AdminApp /> : (portalApp === 'hr' ? <HRApp /> : <App />)}
   </React.StrictMode>
 );
 

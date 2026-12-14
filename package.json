@@ -18,7 +18,7 @@
   "scripts": {
     "start": "react-scripts start",
     "start:hr": "node scripts/start-hr.js",
-    "start:admin": "node scripts/start-hr.js",
+    "start:admin": "node scripts/start-admin.js",
     "start:backend": "npm --prefix backend start",
     "build": "react-scripts build",
     "test": "react-scripts test",

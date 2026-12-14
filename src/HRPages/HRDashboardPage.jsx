@@ -5,8 +5,8 @@ import HRDashboardCards from "../HRComponents/HRDashboardCards";
 function HRDashboardPage() {
   return (
     <div>
-      <h2>Welcome to HR Dashboard!</h2>
-      <p>Manage your OJT activities here.</p>
+      <h2>Applicant dashboard</h2>
+      <p>Review applications and resumes submitted to your company.</p>
 
       <HRDashboardCards />
     </div>

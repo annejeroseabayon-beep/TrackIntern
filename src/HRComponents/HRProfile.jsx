@@ -35,7 +35,8 @@ function HRProfile() {
       <h2>HR Profile</h2>
       <p>Name: {profile?.displayName || profile?.username}</p>
       <p>Username: {profile?.username}</p>
-      <p>Role: Administrator</p>
+      <p>Company: {profile?.organization}</p>
+      <p>Role: HR</p>
     </div>
   );
 }

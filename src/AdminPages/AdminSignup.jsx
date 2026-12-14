@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import "../HRPages/HRAuth.css";
+import "./AdminAuth.css";
 
 function AdminSignup() {
   const [username, setUsername] = useState("");
@@ -48,13 +48,13 @@ function AdminSignup() {
   };
 
   return (
-    <main className="hr-auth-page">
-      <div className="hr-auth-layout">
-        <section className="hr-auth-card" aria-labelledby="admin-signup-title">
-          <div className="hr-auth-card-heading">
-            <span className="hr-auth-card-icon" aria-hidden="true">+</span>
+    <main className="admin-auth-page">
+      <div className="admin-auth-layout">
+        <section className="admin-auth-card" aria-labelledby="admin-signup-title">
+          <div className="admin-auth-card-heading">
+            <span className="admin-auth-card-icon" aria-hidden="true">+</span>
             <div>
-              <p className="hr-auth-card-kicker">ADMIN PORTAL</p>
+              <p className="admin-auth-card-kicker">ADMIN PORTAL</p>
               <h2 id="admin-signup-title">Create account</h2>
             </div>
           </div>
@@ -74,7 +74,7 @@ function AdminSignup() {
               aria-describedby="admin-signup-username-hint"
               required
             />
-            <p className="hr-auth-field-hint" id="admin-signup-username-hint">
+            <p className="admin-auth-field-hint" id="admin-signup-username-hint">
               3–30 characters: letters, numbers, . _ -
             </p>
 
@@ -90,17 +90,17 @@ function AdminSignup() {
               required
             />
 
-            {error && <p className="hr-auth-error" role="alert">{error}</p>}
-            {success && <p className="hr-auth-success" role="status">{success}</p>}
+            {error && <p className="admin-auth-error" role="alert">{error}</p>}
+            {success && <p className="admin-auth-success" role="status">{success}</p>}
 
             <button type="submit" disabled={isSubmitting}>
               {isSubmitting ? "Creating account..." : "Create admin account"}
               <span aria-hidden="true">→</span>
             </button>
-            <Link className="hr-auth-secondary-button" to="/">Admin sign in</Link>
+            <Link className="admin-auth-secondary-button" to="/">Admin sign in</Link>
           </form>
 
-          <p className="hr-auth-access-note">Creates the first administrator account for this portal.</p>
+          <p className="admin-auth-access-note">Creates the first administrator account for this portal.</p>
         </section>
       </div>
     </main>

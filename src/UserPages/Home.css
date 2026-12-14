@@ -1231,3 +1231,85 @@
         transition: none;
     }
 }
+
+.application-dialog-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(15, 32, 29, 0.58);
+}
+
+.application-dialog {
+    box-sizing: border-box;
+    width: min(100%, 520px);
+    padding: 28px;
+    border: 1px solid #dce8e2;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 24px 70px rgba(13, 36, 31, 0.24);
+}
+
+.application-dialog h2 {
+    margin: 0 0 8px;
+    color: #173c36;
+}
+
+.application-dialog > p {
+    margin: 0 0 24px;
+    color: #61736e;
+}
+
+.application-dialog form {
+    display: grid;
+    gap: 12px;
+}
+
+.application-dialog label {
+    color: #344b50;
+    font-weight: 700;
+}
+
+.application-dialog form > p {
+    margin: 0;
+    color: #778684;
+    font-size: 0.88rem;
+}
+
+.application-dialog__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.application-dialog__actions button {
+    min-height: 44px;
+    padding: 0 16px;
+    border: 1px solid #b8cbc4;
+    border-radius: 8px;
+    background: #fff;
+    color: #17635d;
+    cursor: pointer;
+    font: inherit;
+    font-weight: 700;
+}
+
+.application-dialog__actions button[type="submit"] {
+    border-color: #17635d;
+    background: #17635d;
+    color: #fff;
+}
+
+.application-dialog__actions button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+}
+
+.application-dialog__actions button:focus-visible,
+.application-dialog input:focus-visible {
+    outline: 3px solid #e6a76c;
+    outline-offset: 3px;
+}

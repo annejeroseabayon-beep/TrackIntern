@@ -1,0 +1,202 @@
+.admin-auth-page {
+  --admin-auth-ink: #182b36;
+  box-sizing: border-box;
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  background: #f2f4ef;
+  color: var(--admin-auth-ink);
+}
+
+.admin-auth-layout {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+}
+
+.admin-auth-card {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-height: 100vh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px clamp(24px, 8vw, 100px);
+  background: #fff;
+}
+
+.admin-auth-card-heading {
+  display: flex;
+  width: min(100%, 660px);
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 32px;
+}
+
+.admin-auth-card-icon {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: #e7f0eb;
+  color: #17635d;
+  font-size: 1.05rem;
+  font-weight: 850;
+}
+
+.admin-auth-card-kicker {
+  margin: 0 0 7px;
+  color: #17635d;
+  font-size: 0.68rem;
+  font-weight: 850;
+  letter-spacing: 0.16em;
+}
+
+.admin-auth-card h2 {
+  margin: 0;
+  color: var(--admin-auth-ink);
+  font-size: 2rem;
+  font-weight: 780;
+  letter-spacing: -0.045em;
+}
+
+.admin-auth-card form {
+  display: grid;
+  width: min(100%, 660px);
+  gap: 11px;
+}
+
+.admin-auth-card label {
+  margin-top: 8px;
+  color: #344b50;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.admin-auth-card input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  padding: 14px 16px;
+  border: 1px solid #cfd9d4;
+  border-radius: 8px;
+  outline: none;
+  background: #fbfcfa;
+  color: var(--admin-auth-ink);
+  font: inherit;
+  font-size: 1rem;
+}
+
+.admin-auth-card input:focus {
+  border-color: #278078;
+  box-shadow: 0 0 0 4px rgba(39, 128, 120, 0.13);
+}
+
+.admin-auth-field-hint {
+  margin: -4px 0 2px;
+  color: #778684;
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.admin-auth-error,
+.admin-auth-success {
+  margin: 7px 0 0;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.admin-auth-error {
+  color: #ad3026;
+}
+
+.admin-auth-success {
+  color: #176b48;
+}
+
+.admin-auth-card form button,
+.admin-auth-secondary-button {
+  min-height: 60px;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 750;
+}
+
+.admin-auth-card form button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+  padding: 0 19px;
+  border: 0;
+  background: #17635d;
+  color: #fff;
+  cursor: pointer;
+}
+
+.admin-auth-card form button span {
+  color: #f0bf89;
+  font-size: 1.35rem;
+}
+
+.admin-auth-card form button:disabled {
+  cursor: wait;
+  opacity: 0.75;
+}
+
+.admin-auth-secondary-button {
+  display: grid;
+  place-items: center;
+  margin-top: 2px;
+  border: 1px solid #b8cbc4;
+  color: #17635d;
+  text-decoration: none;
+}
+
+.admin-auth-access-note {
+  width: min(100%, 660px);
+  margin: 22px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid #e8ede8;
+  color: #778684;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.admin-auth-card input:focus-visible,
+.admin-auth-card button:focus-visible,
+.admin-auth-secondary-button:focus-visible {
+  outline: 3px solid #e6a76c;
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .admin-auth-card {
+    padding: 36px 24px;
+  }
+
+  .admin-auth-card-heading {
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+
+  .admin-auth-card-icon {
+    width: 56px;
+    height: 56px;
+  }
+
+  .admin-auth-card h2 {
+    font-size: 1.8rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .admin-auth-card {
+    padding: 30px 18px;
+  }
+}

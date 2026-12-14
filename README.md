@@ -7,13 +7,14 @@ The website needs the API server and the relevant frontend. Start each in a sepa
 1. Start the API with `npm run start:backend` (or `npm --prefix backend start`).
 2. Start the website with `npm start`.
 3. Open [http://localhost:3000](http://localhost:3000).
-4. Start the admin portal with `npm run start:admin` (or `npm run start:hr`) and open [http://localhost:3002](http://localhost:3002).
+4. Start the HR portal with `npm run start:hr` and open [http://localhost:3003](http://localhost:3003).
+5. To start the separate admin portal, run `npm run start:admin` and open [http://localhost:3002](http://localhost:3002).
 
-Both frontends use the same backend on port 3001. Student accounts can apply to internship listings from the student website. The admin portal has a separate login and first-administrator signup page. Additional administrator accounts must be created with the existing backend admin tools.
+The student website, HR portal, and admin portal use the same backend on port 3001. Student accounts can apply to internship listings and optionally attach a PDF, DOC, or DOCX resume. HR accounts are company-scoped and must be created with an invitation. The admin portal remains separate from the HR portal.
 
 Keep the backend terminal running while you use either website. If it is stopped, API requests such as login will fail.
 
-Set `HR_PORT` to choose a different HR frontend port; the default is `3002`.
+Set `HR_PORT` to choose a different HR frontend port; the default is `3003`. Set `ADMIN_PORT` to choose a different admin frontend port; the default is `3002`.
 
 ## Available frontend scripts
 
@@ -27,7 +28,11 @@ You may also see any lint errors in the console.
 
 ### `npm run start:hr`
 
-Runs the separate HR portal in development mode on port `3002` by default. It shares the backend with the student website and only accepts administrator credentials.
+Runs the separate HR portal with its own login, signup, dashboard, and company-scoped applicant review pages in development mode on port `3003` by default.
+
+### `npm run start:admin`
+
+Runs the separate administrator portal in development mode on port `3002` by default.
 
 ### `npm test`
 

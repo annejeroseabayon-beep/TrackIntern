@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import "../HRPages/HRAuth.css";
+import "./AdminAuth.css";
 
 function AdminLogin({ onAuthenticated }) {
   const [username, setUsername] = useState("");
@@ -47,13 +47,13 @@ function AdminLogin({ onAuthenticated }) {
   };
 
   return (
-    <main className="hr-auth-page hr-auth-login-page">
-      <div className="hr-auth-layout">
-        <section className="hr-auth-card" aria-labelledby="admin-login-title">
-          <div className="hr-auth-card-heading">
-            <span className="hr-auth-card-icon" aria-hidden="true">A</span>
+    <main className="admin-auth-page">
+      <div className="admin-auth-layout">
+        <section className="admin-auth-card" aria-labelledby="admin-login-title">
+          <div className="admin-auth-card-heading">
+            <span className="admin-auth-card-icon" aria-hidden="true">A</span>
             <div>
-              <p className="hr-auth-card-kicker">ADMIN PORTAL</p>
+              <p className="admin-auth-card-kicker">ADMIN PORTAL</p>
               <h2 id="admin-login-title">Sign in</h2>
             </div>
           </div>
@@ -81,16 +81,16 @@ function AdminLogin({ onAuthenticated }) {
               required
             />
 
-            {error && <p className="hr-auth-error" role="alert">{error}</p>}
+            {error && <p className="admin-auth-error" role="alert">{error}</p>}
 
             <button type="submit" disabled={isSubmitting}>
               {isSubmitting ? "Signing in..." : "Sign in"}
               <span aria-hidden="true">→</span>
             </button>
-            <Link className="hr-auth-secondary-button" to="/signup">Create account</Link>
+            <Link className="admin-auth-secondary-button" to="/signup">Create account</Link>
           </form>
 
-          <p className="hr-auth-access-note">Administrator accounts only.</p>
+          <p className="admin-auth-access-note">Administrator accounts only.</p>
         </section>
       </div>
     </main>

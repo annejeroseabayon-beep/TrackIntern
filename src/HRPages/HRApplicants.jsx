@@ -119,18 +119,26 @@ function HRApplicants() {
                   <th scope="col">Intern</th>
                   <th scope="col">Internship</th>
                   <th scope="col">Organization</th>
+                  <th scope="col">Resume</th>
                   <th scope="col">Applied</th>
                   <th scope="col">Status</th>
                 </tr>
               </thead>
               <tbody>
                 {applications.length === 0 ? (
-                  <tr><td colSpan="5">No applications found.</td></tr>
+                  <tr><td colSpan="6">No applications found.</td></tr>
                 ) : applications.map((application) => (
                   <tr key={application.id}>
                     <td>{application.displayName || application.username}</td>
                     <td>{application.internshipTitle}</td>
                     <td>{application.organization}</td>
+                    <td>
+                      {application.hasResume ? (
+                        <a href={`/api/applications/${encodeURIComponent(application.id)}/resume`}>
+                          Download resume
+                        </a>
+                      ) : "Not provided"}
+                    </td>
                     <td>{new Date(application.appliedAt).toLocaleDateString()}</td>
                     <td>
                       <label className="hr-status-control">

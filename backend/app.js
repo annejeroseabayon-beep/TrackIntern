@@ -1,10 +1,14 @@
 const { createHash, randomUUID } = require("crypto");
+const fs = require("fs");
 const express = require("express");
 const { rateLimit } = require("express-rate-limit");
+const multer = require("multer");
+const path = require("path");
 const internshipCatalog = require("../src/data/internships.json");
 const {
   authenticateToken,
   hashPassword,
+  hashToken,
   issueTokens,
   revokeSession,
   rotateRefreshToken,
@@ -131,9 +135,29 @@ function applicationRecord(row) {
     organization: row.organization,
     category: row.category,
     status: row.status,
+    hasResume: Boolean(row.resumeStorageKey),
     appliedAt: row.appliedAt,
     updatedAt: row.updatedAt,
   };
+}
+
+function isValidResumeContent(file) {
+  const header = file.buffer.subarray(0, 8);
+  if (file.mimetype === "application/pdf") {
+    return header.subarray(0, 5).toString("ascii") === "%PDF-";
+  }
+  if (file.mimetype === "application/msword") {
+    return header.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
+  }
+  return file.mimetype === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" &&
+    header.subarray(0, 4).toString("ascii") === "PK\u0003\u0004";
+}
+
+function safeResumeFileName(originalName, extension) {
+  const fileName = path.basename(String(originalName).replace(/\\/g, "/"))
+    .replace(/[\r\n"]/g, "_")
+    .slice(0, 120);
+  return path.extname(fileName).toLowerCase() === extension ? fileName : `resume${extension}`;
 }
 
 function conversationRecord(row) {
@@ -226,15 +250,37 @@ function createAuthLimiter(limit, message) {
   });
 }
 
-function createApp({ db }) {
+function createApp({
+  db,
+  resumeDirectory = process.env.RESUME_STORAGE_PATH || path.join(__dirname, "data", "resumes"),
+}) {
   if (!db || typeof db.prepare !== "function") {
     throw new Error("A SQLite database connection is required.");
   }
 
-  const registrationLimiter = createAuthLimiter(5, "Too many registration attempts. Try again later.");
+  const userRegistrationLimiter = createAuthLimiter(5, "Too many registration attempts. Try again later.");
+  const adminRegistrationLimiter = createAuthLimiter(5, "Too many registration attempts. Try again later.");
+  const hrRegistrationLimiter = createAuthLimiter(5, "Too many registration attempts. Try again later.");
   const loginLimiter = createAuthLimiter(10, "Too many login attempts. Try again later.");
   const refreshLimiter = createAuthLimiter(30, "Too many token refresh attempts. Try again later.");
   const app = express();
+  const resumeUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024, files: 1 },
+    fileFilter: (req, file, callback) => {
+      const extension = path.extname(file.originalname).toLowerCase();
+      const allowedTypes = {
+        ".pdf": "application/pdf",
+        ".doc": "application/msword",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      };
+      if (allowedTypes[extension] !== file.mimetype) {
+        callback(new Error("Resume must be a PDF, DOC, or DOCX file."));
+        return;
+      }
+      callback(null, true);
+    },
+  }).single("resume");
   app.disable("x-powered-by");
   app.use(express.json({ limit: "20kb" }));
   app.use("/api", (req, res, next) => {
@@ -262,6 +308,25 @@ function createApp({ db }) {
     return next();
   };
 
+  const requireApplicationManager = (req, res, next) => {
+    if (req.user.role !== "admin" && req.user.role !== "hr") {
+      return res.status(403).json({ error: "HR or administrator access is required." });
+    }
+    return next();
+  };
+
+  const parseResumeUpload = (req, res, next) => {
+    resumeUpload(req, res, (error) => {
+      if (!error) return next();
+      const status = error.code === "LIMIT_FILE_SIZE" ? 413 : 400;
+      return res.status(status).json({
+        error: error.code === "LIMIT_FILE_SIZE"
+          ? "Resume must be 10 MB or smaller."
+          : error.message || "Unable to process resume upload.",
+      });
+    });
+  };
+
   const requireDocumentId = (req, res, next) => {
     if (!isValidDocumentId(req.params.id)) {
       return res.status(400).json({ error: "A valid record ID is required." });
@@ -271,7 +336,7 @@ function createApp({ db }) {
 
   app.get("/api/health", (req, res) => res.json({ status: "ok" }));
 
-  app.post("/api/auth/register", registrationLimiter, asyncRoute(async (req, res) => {
+  app.post("/api/auth/register", userRegistrationLimiter, asyncRoute(async (req, res) => {
     const body = req.body || {};
     const { email, username: requestedUsername, password, displayName } = body;
     const isEmailRegistration = email !== undefined;
@@ -327,7 +392,7 @@ function createApp({ db }) {
     });
   }));
 
-  app.post("/api/auth/admin-register", registrationLimiter, asyncRoute(async (req, res) => {
+  app.post("/api/auth/admin-register", adminRegistrationLimiter, asyncRoute(async (req, res) => {
     const adminCount = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'").get();
     if (adminCount.count > 0) {
       return res.status(403).json({ error: "An administrator account already exists." });
@@ -370,7 +435,74 @@ function createApp({ db }) {
     });
   }));
 
-  const handleLogin = async (req, res, adminOnly = false) => {
+  app.post("/api/auth/hr-register", hrRegistrationLimiter, asyncRoute(async (req, res) => {
+    const body = req.body || {};
+    const inviteCode = body.inviteCode;
+    const requestedUsername = body.username;
+    const password = body.password;
+    if (
+      Object.keys(body).some((field) => !["inviteCode", "username", "password"].includes(field)) ||
+      typeof inviteCode !== "string" ||
+      !/^[A-Za-z0-9_-]{43}$/.test(inviteCode) ||
+      !isValidUsername(requestedUsername) ||
+      typeof password !== "string" ||
+      password.length < MIN_PASSWORD_LENGTH
+    ) {
+      return res.status(400).json({
+        error: `A valid invitation, username, and password of at least ${MIN_PASSWORD_LENGTH} characters are required.`,
+      });
+    }
+
+    const normalizedUsername = requestedUsername.trim().toLowerCase();
+    const tokenHash = hashToken(inviteCode);
+    const invite = db.prepare(`
+      SELECT organization FROM hr_invites
+      WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+    `).get(tokenHash, Date.now());
+    if (!invite) {
+      return res.status(400).json({ error: "This HR invitation is invalid, expired, or already used." });
+    }
+    if (db.prepare("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE").get(normalizedUsername)) {
+      return res.status(409).json({ error: "That username is already taken." });
+    }
+
+    const uid = randomUUID();
+    const timestamp = new Date().toISOString();
+    const passwordHash = await hashPassword(password);
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.prepare(`
+        INSERT INTO users (id, username, email, password_hash, display_name, role, organization, created_at, updated_at)
+        VALUES (?, ?, NULL, ?, ?, 'hr', ?, ?, ?)
+      `).run(uid, normalizedUsername, passwordHash, normalizedUsername, invite.organization, timestamp, timestamp);
+      const claimed = db.prepare(`
+        UPDATE hr_invites SET used_at = ?, used_by = ?
+        WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+      `).run(timestamp, uid, tokenHash, Date.now());
+      if (claimed.changes !== 1) {
+        db.exec("ROLLBACK");
+        return res.status(400).json({ error: "This HR invitation is invalid, expired, or already used." });
+      }
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      if (error.message.includes("UNIQUE constraint failed: users.username")) {
+        return res.status(409).json({ error: "That username is already taken." });
+      }
+      throw error;
+    }
+
+    return res.status(201).json({
+      uid,
+      username: normalizedUsername,
+      email: null,
+      displayName: normalizedUsername,
+      role: "hr",
+      organization: invite.organization,
+    });
+  }));
+
+  const handleLogin = async (req, res, requiredRole = null) => {
     const body = req.body || {};
     const identity = body.email !== undefined ? body.email : body.username;
     if (
@@ -391,7 +523,7 @@ function createApp({ db }) {
         FROM users WHERE username = ? COLLATE NOCASE
       `).get(identity.trim());
     const passwordMatches = user ? await verifyPassword(body.password, user.passwordHash) : false;
-    if (!user || !passwordMatches || (adminOnly && user.role !== "admin")) {
+    if (!user || !passwordMatches || (requiredRole && user.role !== requiredRole)) {
       return res.status(401).json({ error: "Invalid username/email or password." });
     }
 
@@ -404,12 +536,13 @@ function createApp({ db }) {
       email: user.email,
       displayName: user.displayName,
       role: user.role,
+      organization: user.organization,
     });
   };
 
-  app.post("/api/auth/login", loginLimiter, asyncRoute((req, res) => handleLogin(req, res)));
-  app.post("/api/auth/admin-login", loginLimiter, asyncRoute((req, res) => handleLogin(req, res, true)));
-  app.post("/api/auth/hr-login", loginLimiter, asyncRoute((req, res) => handleLogin(req, res, true)));
+  app.post("/api/auth/login", loginLimiter, asyncRoute((req, res) => handleLogin(req, res, "user")));
+  app.post("/api/auth/admin-login", loginLimiter, asyncRoute((req, res) => handleLogin(req, res, "admin")));
+  app.post("/api/auth/hr-login", loginLimiter, asyncRoute((req, res) => handleLogin(req, res, "hr")));
 
   app.post("/api/auth/refresh", refreshLimiter, (req, res) => {
     const refreshToken = readCookie(req, "trackintern_refresh");
@@ -441,6 +574,7 @@ function createApp({ db }) {
     email: req.user.email,
     displayName: req.user.displayName,
     role: req.user.role,
+    organization: req.user.organization,
     });
   });
 
@@ -450,7 +584,9 @@ function createApp({ db }) {
     const users = db.prepare(`
       SELECT id AS uid, username, display_name AS displayName, role,
              created_at AS createdAt, updated_at AS updatedAt
-      FROM users ORDER BY username LIMIT ?
+      FROM users
+      WHERE role NOT IN ('admin', 'hr')
+      ORDER BY username LIMIT ?
     `).all(limit);
     return res.json({ users });
   });
@@ -461,7 +597,7 @@ function createApp({ db }) {
     const users = db.prepare(`
       SELECT id AS uid, username, display_name AS displayName
       FROM users
-      WHERE id <> ?
+      WHERE id <> ? AND role NOT IN ('admin', 'hr')
       ORDER BY username
       LIMIT ?
     `).all(req.user.uid, limit);
@@ -652,9 +788,17 @@ function createApp({ db }) {
 
     const scopeClauses = [];
     const scopeValues = [];
-    if (req.user.role !== "admin") {
+    if (req.user.role === "user") {
       scopeClauses.push("a.user_id = ?");
       scopeValues.push(req.user.uid);
+    } else if (req.user.role === "hr") {
+      if (!req.user.organization) {
+        return res.status(403).json({ error: "This HR account is not assigned to a company." });
+      }
+      scopeClauses.push("a.organization = ? COLLATE NOCASE");
+      scopeValues.push(req.user.organization);
+    } else if (req.user.role !== "admin") {
+      return res.status(403).json({ error: "You may not view applications." });
     }
     const scopeWhere = scopeClauses.length ? `WHERE ${scopeClauses.join(" AND ")}` : "";
     const clauses = [...scopeClauses];
@@ -681,6 +825,7 @@ function createApp({ db }) {
       SELECT a.id, a.user_id AS userId, u.username, u.display_name AS displayName,
              a.internship_id AS internshipId, a.internship_title AS internshipTitle,
              a.organization, a.category, a.status,
+             a.resume_storage_key AS resumeStorageKey,
              a.applied_at AS appliedAt, a.updated_at AS updatedAt
       FROM applications a
       JOIN users u ON u.id = a.user_id
@@ -698,7 +843,7 @@ function createApp({ db }) {
     });
   });
 
-  app.post("/api/applications", requireAuth, (req, res) => {
+  app.post("/api/applications", requireAuth, parseResumeUpload, asyncRoute(async (req, res) => {
     if (req.user.role !== "user") {
       return res.status(403).json({ error: "Only student accounts may apply to internships." });
     }
@@ -731,47 +876,118 @@ function createApp({ db }) {
       return res.status(409).json({ error: "This internship is no longer accepting applications." });
     }
 
-    const now = new Date().toISOString();
-    const applicationId = randomUUID();
-    const result = db.prepare(`
-      INSERT INTO applications (
-        id, user_id, internship_id, internship_title, organization, category,
-        status, applied_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, 'Applied', ?, ?)
-      ON CONFLICT (user_id, internship_id) DO NOTHING
-    `).run(
-      applicationId,
-      req.user.uid,
-      listing.id,
-      listing.title,
-      listing.organization,
-      listing.category,
-      now,
-      now
-    );
-    if (result.changes === 0) {
-      return res.status(409).json({ error: "You have already applied to this internship." });
+    const resume = req.file;
+    if (resume && !isValidResumeContent(resume)) {
+      return res.status(400).json({ error: "Resume contents do not match a supported PDF, DOC, or DOCX file." });
     }
 
-    const row = db.prepare(`
-      SELECT a.id, a.user_id AS userId, u.username, u.display_name AS displayName,
-             a.internship_id AS internshipId, a.internship_title AS internshipTitle,
-             a.organization, a.category, a.status,
-             a.applied_at AS appliedAt, a.updated_at AS updatedAt
-      FROM applications a
-      JOIN users u ON u.id = a.user_id
-      WHERE a.id = ?
-    `).get(applicationId);
-    return res.status(201).json(applicationRecord(row));
+    const now = new Date().toISOString();
+    const applicationId = randomUUID();
+    let resumeStorageKey = null;
+    let resumeStoragePath = null;
+    let keepResumeFile = false;
+    try {
+      if (resume) {
+        const extension = path.extname(resume.originalname).toLowerCase();
+        resumeStorageKey = `${randomUUID()}${extension}`;
+        resumeStoragePath = path.join(resumeDirectory, resumeStorageKey);
+        await fs.promises.mkdir(resumeDirectory, { recursive: true, mode: 0o700 });
+        await fs.promises.writeFile(resumeStoragePath, resume.buffer, { flag: "wx", mode: 0o600 });
+      }
+
+      const result = db.prepare(`
+        INSERT INTO applications (
+          id, user_id, internship_id, internship_title, organization, category,
+          status, resume_storage_key, resume_file_name, resume_mime_type, resume_size,
+          applied_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, 'Applied', ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (user_id, internship_id) DO NOTHING
+      `).run(
+        applicationId,
+        req.user.uid,
+        listing.id,
+        listing.title,
+        listing.organization,
+        listing.category,
+        resumeStorageKey,
+        resume ? safeResumeFileName(resume.originalname, path.extname(resume.originalname).toLowerCase()) : null,
+        resume?.mimetype || null,
+        resume?.size || null,
+        now,
+        now
+      );
+      if (result.changes === 0) {
+        return res.status(409).json({ error: "You have already applied to this internship." });
+      }
+
+      keepResumeFile = true;
+      const row = db.prepare(`
+        SELECT a.id, a.user_id AS userId, u.username, u.display_name AS displayName,
+               a.internship_id AS internshipId, a.internship_title AS internshipTitle,
+               a.organization, a.category, a.status,
+               a.resume_storage_key AS resumeStorageKey,
+               a.applied_at AS appliedAt, a.updated_at AS updatedAt
+        FROM applications a
+        JOIN users u ON u.id = a.user_id
+        WHERE a.id = ?
+      `).get(applicationId);
+      return res.status(201).json(applicationRecord(row));
+    } finally {
+      if (resumeStoragePath && !keepResumeFile) {
+        try {
+          await fs.promises.unlink(resumeStoragePath);
+        } catch (error) {
+          if (error.code !== "ENOENT") throw error;
+        }
+      }
+    }
+  }));
+
+  app.get("/api/applications/:id/resume", requireAuth, requireDocumentId, (req, res, next) => {
+    if (req.user.role !== "user" && req.user.role !== "hr") {
+      return res.status(403).json({ error: "Resume access is not available for this account." });
+    }
+    const application = db.prepare(`
+      SELECT user_id AS userId, organization,
+             resume_storage_key AS resumeStorageKey, resume_file_name AS resumeFileName
+      FROM applications WHERE id = ?
+    `).get(req.params.id);
+    if (!application || !application.resumeStorageKey) {
+      return res.status(404).json({ error: "Resume not found." });
+    }
+    const isOwner = req.user.role === "user" && application.userId === req.user.uid;
+    const isAssignedHR = req.user.role === "hr" &&
+      application.organization.toLowerCase() === String(req.user.organization || "").toLowerCase();
+    if (!isOwner && !isAssignedHR) {
+      return res.status(404).json({ error: "Resume not found." });
+    }
+
+    const storageKey = path.basename(application.resumeStorageKey);
+    const filePath = path.join(resumeDirectory, storageKey);
+    return res.download(filePath, application.resumeFileName || "resume", (error) => {
+      if (error && res.headersSent) return next(error);
+      if (error) {
+        return res.status(error.code === "ENOENT" ? 404 : 500).json({
+          error: error.code === "ENOENT" ? "Resume file not found." : "Unable to provide the resume.",
+        });
+      }
+      return undefined;
+    });
   });
 
-  app.patch("/api/applications/:id", requireAuth, requireAdmin, requireDocumentId, (req, res) => {
+  app.patch("/api/applications/:id", requireAuth, requireApplicationManager, requireDocumentId, (req, res) => {
     const validated = validateApplication(req.body, true);
     if (validated.error) {
       return res.status(400).json({ error: validated.error });
     }
-    const existing = db.prepare("SELECT id FROM applications WHERE id = ?").get(req.params.id);
+    const existing = db.prepare("SELECT id, organization FROM applications WHERE id = ?").get(req.params.id);
     if (!existing) {
+      return res.status(404).json({ error: "Application not found." });
+    }
+    if (
+      req.user.role === "hr" &&
+      existing.organization.toLowerCase() !== String(req.user.organization || "").toLowerCase()
+    ) {
       return res.status(404).json({ error: "Application not found." });
     }
     db.prepare("UPDATE applications SET status = ?, updated_at = ? WHERE id = ?")
@@ -780,6 +996,7 @@ function createApp({ db }) {
       SELECT a.id, a.user_id AS userId, u.username, u.display_name AS displayName,
              a.internship_id AS internshipId, a.internship_title AS internshipTitle,
              a.organization, a.category, a.status,
+             a.resume_storage_key AS resumeStorageKey,
              a.applied_at AS appliedAt, a.updated_at AS updatedAt
       FROM applications a
       JOIN users u ON u.id = a.user_id

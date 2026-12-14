@@ -7,7 +7,6 @@ import HRSidebar from "../HRComponents/HRSideBar";
 
 import HRDashboardPage from "./HRDashboardPage";
 import HRApplicantsPage from "./HRApplicantsPage";
-import HRAttendancePage from "./HRAttendancePage";
 import HRProfilePage from "./HRProfilePage";
 
 import "./HRWall.css";
@@ -15,7 +14,7 @@ import "./HRWall.css";
 function HRWall({ onLogout }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const view = searchParams.get("view");
-  const validPages = ["Dashboard", "Applications", "Attendance", "Profile"];
+  const validPages = ["Dashboard", "Applications", "Profile"];
   const activePage = validPages.find((page) => page.toLowerCase() === view) || "Dashboard";
   const setActivePage = (page) => {
     setSearchParams(page === "Dashboard" ? {} : { view: page.toLowerCase() });
@@ -38,8 +37,6 @@ function HRWall({ onLogout }) {
           {activePage === "Dashboard" && <HRDashboardPage />}
 
           {activePage === "Applications" && <HRApplicantsPage />}
-
-          {activePage === "Attendance" && <HRAttendancePage />}
 
           {activePage === "Profile" && <HRProfilePage />}
 

@@ -3,7 +3,7 @@ import { BrowserRouter, Route, Routes } from "react-router-dom";
 import AdminLogin from "./AdminPages/AdminLogin";
 import AdminSignup from "./AdminPages/AdminSignup";
 import AdminDashboard from "./AdminPages/AdminDashboard";
-import "./HRPages/HRWall.css";
+import "./AdminPages/AdminPortal.css";
 import { apiFetch } from "./api";
 
 function AdminPortalGate() {
@@ -62,11 +62,11 @@ function AdminPortalGate() {
   }, [retry]);
 
   if (isLoading) {
-    return <main className="hr-portal-state" role="status">Verifying admin access...</main>;
+    return <main className="admin-portal-state" role="status">Verifying admin access...</main>;
   }
   if (error) {
     return (
-      <main className="hr-portal-state">
+      <main className="admin-portal-state">
         <p role="alert">{error}</p>
         <button type="button" onClick={() => {
           setIsLoading(true);

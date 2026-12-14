@@ -6,7 +6,6 @@ function HRSidebar({ activePage, setActivePage }) {
   const menuItems = [
     "Dashboard",
     "Applications",
-    "Attendance",
     "Profile"
   ];
 

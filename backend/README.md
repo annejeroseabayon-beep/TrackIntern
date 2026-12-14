@@ -15,13 +15,16 @@ The SQLite database, backups, and `.env` are local data/configuration and should
 
 To grant administrator access, first register the account, then run `npm --prefix backend run set-admin -- username`.
 
+To create a company-scoped HR invitation, run `npm --prefix backend run create:hr-invite -- "Company name"` and share the one-time code with the HR account holder. Invitations expire after seven days.
+
 To make a consistent database backup without overwriting an existing file, run `npm --prefix backend run backup -- C:\backups\trackintern.sqlite`.
 
 ## Authentication
 
 - `POST /api/auth/register` — JSON `{ "username": "...", "password": "..." }`. Creates a regular user and profile. Usernames are 3-30 letters, numbers, periods, underscores, or hyphens; uniqueness is case-insensitive. Passwords must be at least 8 characters. Legacy email-based registration remains available to existing integrations.
-- `POST /api/auth/login` — JSON `{ "username": "...", "password": "..." }`. Sets HttpOnly access and refresh cookies and returns the account profile. Accounts created with email-based registration may continue to sign in with their email or generated username.
-- `POST /api/auth/hr-login` — same credentials format; only issues a session for an administrator account.
+- `POST /api/auth/login` — JSON `{ "username": "...", "password": "..." }`. Signs in regular user accounts and sets HttpOnly access and refresh cookies. Administrator and HR accounts must use their separate login routes.
+- `POST /api/auth/hr-register` — JSON `{ "inviteCode": "...", "username": "...", "password": "..." }`. Creates an HR account for the company assigned to an unused invitation.
+- `POST /api/auth/hr-login` — same credentials format; only issues a session for an HR account.
 - `POST /api/auth/refresh` — rotates the HttpOnly cookies using the refresh cookie.
 - `POST /api/auth/logout` — revokes the current session and clears authentication cookies.
 - `GET /api/auth/me` — requires the access cookie. Returns the current user's profile.
@@ -47,11 +50,12 @@ All routes require the access cookie. Regular signed-in users can list categorie
 
 ## Internship applications
 
-Students can apply to an open internship once. The API accepts the internship ID and resolves its details from the shared sample catalog or an open database listing; it records an application snapshot so HR can review the application even if the listing later changes.
+Students can apply to an open internship once. The API accepts the internship ID and resolves its details from the shared sample catalog or an open database listing; it records an application snapshot so HR can review the application even if the listing later changes. Applications may include an optional PDF, DOC, or DOCX resume (maximum 10 MB), stored privately under `backend/data/resumes` by default. `RESUME_STORAGE_PATH` can override that location; resume files are not served as public static files.
 
-- `POST /api/applications` — student; JSON `{ "internshipId": "..." }`. Starts in `Applied`; duplicate applications return `409`.
-- `GET /api/applications` — students see their own applications; administrators see all applications. Supports `limit` (up to 100), `offset`, and an optional status filter. The response includes total and per-status counts.
-- `PATCH /api/applications/:id` — administrator; JSON `{ "status": "Applied|Under review|Accepted|Rejected" }`.
+- `POST /api/applications` — student; multipart form with `internshipId` and optional `resume` file. Starts in `Applied`; duplicate applications return `409`.
+- `GET /api/applications` — students see their own applications, HR accounts see applications for their assigned company, and administrators retain their separate existing view. Supports `limit` (up to 100), `offset`, and an optional status filter. The response includes total and per-status counts and whether a resume is attached.
+- `GET /api/applications/:id/resume` — the applicant or HR account assigned to the application's company may download the private resume.
+- `PATCH /api/applications/:id` — HR may update application status only for their assigned company; administrators retain their existing ability to update statuses.
 
 ## Attendance
 

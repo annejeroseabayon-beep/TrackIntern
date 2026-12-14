@@ -1,0 +1,122 @@
+.hr-login-page {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #f2f4ef;
+  color: #182b36;
+}
+
+.hr-login-card {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  padding: clamp(24px, 6vw, 72px);
+  background: #fff;
+}
+
+.hr-login-card h1 {
+  width: 100%;
+  margin: 0 0 32px;
+  color: #182b36;
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  letter-spacing: -0.04em;
+}
+
+.hr-login-card form {
+  display: grid;
+  width: 100%;
+  gap: 12px;
+}
+
+.hr-login-card label {
+  color: #344b50;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.hr-login-card input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  padding: 14px 16px;
+  border: 1px solid #cfd9d4;
+  border-radius: 8px;
+  outline: none;
+  background: #fbfcfa;
+  color: #182b36;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.hr-login-card input:focus {
+  border-color: #278078;
+  box-shadow: 0 0 0 4px rgba(39, 128, 120, 0.13);
+}
+
+.hr-login-error {
+  margin: 4px 0 0;
+  color: #ad3026;
+  font-size: 0.9rem;
+}
+
+.hr-login-card form button,
+.hr-login-secondary {
+  min-height: 60px;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 750;
+}
+
+.hr-login-card form button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 0 19px;
+  border: 0;
+  background: #17635d;
+  color: #fff;
+  cursor: pointer;
+}
+
+.hr-login-card form button span {
+  color: #f0bf89;
+  font-size: 1.35rem;
+}
+
+.hr-login-card form button:disabled {
+  cursor: wait;
+  opacity: 0.75;
+}
+
+.hr-login-secondary {
+  display: grid;
+  place-items: center;
+  border: 1px solid #b8cbc4;
+  color: #17635d;
+  text-decoration: none;
+}
+
+.hr-login-card input:focus-visible,
+.hr-login-card button:focus-visible,
+.hr-login-secondary:focus-visible {
+  outline: 3px solid #e6a76c;
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .hr-login-card {
+    padding: 24px;
+  }
+
+  .hr-login-card h1 {
+    margin-bottom: 24px;
+  }
+}

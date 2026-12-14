@@ -2,19 +2,9 @@ import React, { useEffect, useState } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import HRLogin from "./HRPages/HRLogin";
 import HRSignup from "./HRPages/HRSignup";
+import HRWall from "./HRPages/HRWall";
 import "./HRPages/HRWall.css";
 import { apiFetch } from "./api";
-
-function AdminPortalPlaceholder({ onLogout }) {
-  return (
-    <main className="hr-portal-state">
-      <p>Admin portal</p>
-      <h1>Welcome to the administrator portal</h1>
-      <p>Dashboard tools will be available here in the next setup phase.</p>
-      <button type="button" onClick={onLogout}>Sign out</button>
-    </main>
-  );
-}
 
 function HRPortalGate() {
   const [user, setUser] = useState(null);
@@ -55,7 +45,7 @@ function HRPortalGate() {
           throw new Error(data?.error || "Unable to verify your HR session.");
         }
         if (isMounted) {
-          setUser(data.role === "admin" ? data : null);
+          setUser(data.role === "hr" ? data : null);
           setError("");
         }
       } catch (sessionError) {
@@ -91,11 +81,13 @@ function HRPortalGate() {
     return (
       <Routes>
         <Route path="/signup" element={<HRSignup />} />
+        <Route path="/hr/signup" element={<HRSignup />} />
+        <Route path="/hr/login" element={<HRLogin onAuthenticated={setUser} />} />
         <Route path="*" element={<HRLogin onAuthenticated={setUser} />} />
       </Routes>
     );
   }
-  return <AdminPortalPlaceholder onLogout={handleLogout} />;
+  return <HRWall onLogout={handleLogout} />;
 }
 
 export default function HRApp() {

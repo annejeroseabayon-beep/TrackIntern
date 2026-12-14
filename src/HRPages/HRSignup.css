@@ -1,0 +1,143 @@
+.hr-signup-page {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #f2f4ef;
+  color: #182b36;
+}
+
+.hr-signup-card {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  padding: clamp(24px, 6vw, 72px);
+  background: #fff;
+}
+
+.hr-signup-card h1 {
+  width: 100%;
+  margin: 0 0 32px;
+  color: #182b36;
+  font-size: clamp(2rem, 5vw, 3.25rem);
+  letter-spacing: -0.04em;
+}
+
+.hr-signup-card form {
+  display: grid;
+  width: 100%;
+  gap: 12px;
+}
+
+.hr-signup-card label {
+  color: #344b50;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.hr-signup-card input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 60px;
+  padding: 14px 16px;
+  border: 1px solid #cfd9d4;
+  border-radius: 8px;
+  outline: none;
+  background: #fbfcfa;
+  color: #182b36;
+  font: inherit;
+  font-size: 1rem;
+}
+
+.hr-signup-card input:focus {
+  border-color: #278078;
+  box-shadow: 0 0 0 4px rgba(39, 128, 120, 0.13);
+}
+
+.hr-signup-hint {
+  margin: -6px 0 0;
+  color: #778684;
+  font-size: 0.82rem;
+}
+
+.hr-signup-note {
+  margin: 18px 0 0;
+  color: #778684;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.hr-signup-error,
+.hr-signup-success {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+}
+
+.hr-signup-error {
+  color: #ad3026;
+}
+
+.hr-signup-success {
+  color: #176b48;
+}
+
+.hr-signup-card form button,
+.hr-signup-secondary {
+  min-height: 60px;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 750;
+}
+
+.hr-signup-card form button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 0 19px;
+  border: 0;
+  background: #17635d;
+  color: #fff;
+  cursor: pointer;
+}
+
+.hr-signup-card form button span {
+  color: #f0bf89;
+  font-size: 1.35rem;
+}
+
+.hr-signup-card form button:disabled {
+  cursor: wait;
+  opacity: 0.75;
+}
+
+.hr-signup-secondary {
+  display: grid;
+  place-items: center;
+  border: 1px solid #b8cbc4;
+  color: #17635d;
+  text-decoration: none;
+}
+
+.hr-signup-card input:focus-visible,
+.hr-signup-card button:focus-visible,
+.hr-signup-secondary:focus-visible {
+  outline: 3px solid #e6a76c;
+  outline-offset: 3px;
+}
+
+@media (max-width: 700px) {
+  .hr-signup-card {
+    padding: 24px;
+  }
+
+  .hr-signup-card h1 {
+    margin-bottom: 24px;
+  }
+}

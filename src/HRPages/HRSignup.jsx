@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import "./HRAuth.css";
+import "./HRSignup.css";
 
 function HRSignup() {
+  const [inviteCode, setInviteCode] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -16,10 +17,10 @@ function HRSignup() {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/auth/admin-register", {
+      const response = await fetch("/api/auth/hr-register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ username: username.trim(), password }),
+        body: JSON.stringify({ inviteCode: inviteCode.trim(), username: username.trim(), password }),
       });
       const responseText = await response.text();
       let data;
@@ -33,7 +34,8 @@ function HRSignup() {
         throw new Error(data?.error || "Unable to create your HR account.");
       }
 
-      setSuccess(`Administrator account @${data.username} created. You can now sign in.`);
+      setSuccess(`HR account @${data.username} for ${data.organization} created. You can now sign in.`);
+      setInviteCode("");
       setUsername("");
       setPassword("");
     } catch (signupError) {
@@ -48,25 +50,28 @@ function HRSignup() {
   };
 
   return (
-    <main className="hr-auth-page">
-
-      <div className="hr-auth-layout">
-        <section className="hr-auth-card" aria-labelledby="hr-signup-title">
-          <div className="hr-auth-card-heading">
-            <span className="hr-auth-card-icon" aria-hidden="true">+</span>
-            <div>
-              <p className="hr-auth-card-kicker">HR PORTAL</p>
-              <h2 id="hr-signup-title">Create account</h2>
-            </div>
-          </div>
+    <main className="hr-signup-page">
+      <div className="hr-signup-card" role="region" aria-labelledby="hr-signup-title">
+          <h1 id="hr-signup-title">HR Signup</h1>
 
           <form onSubmit={handleSignup} autoComplete="on">
+            <label htmlFor="hr-signup-invite">Company invitation code</label>
+            <input
+              id="hr-signup-invite"
+              type="text"
+              autoComplete="off"
+              placeholder="Invitation code"
+              value={inviteCode}
+              onChange={(event) => setInviteCode(event.target.value)}
+              required
+            />
+
             <label htmlFor="hr-signup-username">Username</label>
             <input
               id="hr-signup-username"
               type="text"
               autoComplete="username"
-              placeholder="Choose a username"
+              placeholder="Username"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               minLength={3}
@@ -75,34 +80,30 @@ function HRSignup() {
               aria-describedby="hr-signup-username-hint"
               required
             />
-            <p className="hr-auth-field-hint" id="hr-signup-username-hint">
-              3–30 characters: letters, numbers, . _ -
-            </p>
+            <p className="hr-signup-hint" id="hr-signup-username-hint">3–30 characters</p>
 
             <label htmlFor="hr-signup-password">Password</label>
             <input
               id="hr-signup-password"
               type="password"
               autoComplete="new-password"
-              placeholder="At least 8 characters"
+              placeholder="Password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               minLength={8}
               required
             />
 
-            {error && <p className="hr-auth-error" role="alert">{error}</p>}
-            {success && <p className="hr-auth-success" role="status">{success}</p>}
+            {error && <p className="hr-signup-error" role="alert">{error}</p>}
+            {success && <p className="hr-signup-success" role="status">{success}</p>}
 
             <button type="submit" disabled={isSubmitting}>
               {isSubmitting ? "Creating account..." : "Create HR account"}
               <span aria-hidden="true">→</span>
             </button>
-            <Link className="hr-auth-secondary-button" to="/">HR sign in</Link>
+            <Link className="hr-signup-secondary" to="/hr/login">HR sign in</Link>
           </form>
-
-          <p className="hr-auth-access-note">Creates the first administrator account for this portal.</p>
-        </section>
+          <p className="hr-signup-note">HR access is limited to the company assigned to your invitation.</p>
       </div>
     </main>
   );

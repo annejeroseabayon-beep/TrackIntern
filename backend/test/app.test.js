@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { randomBytes } = require("node:crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -20,6 +21,8 @@ let baseUrl;
 let user;
 let admin;
 let outsider;
+let hr;
+let resumeDirectory;
 
 function readSession(response, profile) {
   const setCookie = response.headers.get("set-cookie") || "";
@@ -47,6 +50,16 @@ async function postJson(path, body, session) {
   });
 }
 
+async function postForm(path, formData, session) {
+  const headers = {};
+  if (session) headers.Cookie = session.cookieHeader;
+  return fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers,
+    body: formData,
+  });
+}
+
 async function register(username, password = "password123") {
   const response = await postJson("/api/auth/register", { username, password });
   assert.equal(response.status, 201);
@@ -59,9 +72,37 @@ async function login(username, password = "password123") {
   return readSession(response, await response.json());
 }
 
+async function loginAdmin(username, password = "password123") {
+  const response = await postJson("/api/auth/admin-login", { username, password });
+  assert.equal(response.status, 200);
+  return readSession(response, await response.json());
+}
+
+function createHRInvite(organization) {
+  const inviteCode = randomBytes(32).toString("base64url");
+  db.prepare(`
+    INSERT INTO hr_invites (id, token_hash, organization, expires_at, created_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(
+    `invite-${organization}-${randomBytes(4).toString("hex")}`,
+    hashToken(inviteCode),
+    organization,
+    Date.now() + (7 * 24 * 60 * 60 * 1000),
+    new Date().toISOString()
+  );
+  return inviteCode;
+}
+
+async function loginHR(username, password = "password123") {
+  const response = await postJson("/api/auth/hr-login", { username, password });
+  assert.equal(response.status, 200);
+  return readSession(response, await response.json());
+}
+
 test("starts an in-memory SQLite-backed API", async () => {
   db = await openDatabase(":memory:");
-  server = createApp({ db }).listen(0);
+  resumeDirectory = fs.mkdtempSync(path.join(os.tmpdir(), "trackintern-resumes-"));
+  server = createApp({ db, resumeDirectory }).listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://127.0.0.1:${server.address().port}`;
 
@@ -75,6 +116,14 @@ test("starts an in-memory SQLite-backed API", async () => {
     return await response.json();
   })();
   outsider = await register("outsider");
+  const inviteCode = createHRInvite("Brightbyte Studio");
+  const hrRegistration = await postJson("/api/auth/hr-register", {
+    inviteCode,
+    username: "reviewer",
+    password: "password123",
+  });
+  assert.equal(hrRegistration.status, 201);
+  assert.equal((await hrRegistration.json()).organization, "Brightbyte Studio");
   const expiredAt = Date.now() - 1000;
   db.prepare(`
     INSERT INTO sessions (token_hash, refresh_hash, user_id, expires_at, refresh_expires_at, created_at)
@@ -82,8 +131,9 @@ test("starts an in-memory SQLite-backed API", async () => {
   `).run(hashToken("expired-access"), hashToken("expired-refresh"), user.uid, expiredAt, expiredAt, new Date(expiredAt).toISOString());
   user = await login("person");
   assert.equal(db.prepare("SELECT 1 FROM sessions WHERE refresh_hash = ?").get(hashToken("expired-refresh")), undefined);
-  admin = await login("admin");
+  admin = await loginAdmin("admin");
   outsider = await login("outsider");
+  hr = await loginHR("reviewer");
 });
 
 test("returns JSON for health and unknown routes", async () => {
@@ -126,8 +176,40 @@ test("registers username accounts, rejects duplicates, and authenticates with Ht
     username: "admin",
     password: "password123",
   });
-  assert.equal(adminHRLogin.status, 200);
-  assert.equal((await adminHRLogin.json()).role, "admin");
+  assert.equal(adminHRLogin.status, 401);
+  assert.equal(adminHRLogin.headers.get("set-cookie"), null);
+
+  const hrStudentLogin = await postJson("/api/auth/login", {
+    username: "reviewer",
+    password: "password123",
+  });
+  assert.equal(hrStudentLogin.status, 401);
+
+  const studentAdminLogin = await postJson("/api/auth/login", {
+    username: "admin",
+    password: "password123",
+  });
+  assert.equal(studentAdminLogin.status, 401);
+
+  const hrProfile = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { Cookie: hr.cookieHeader },
+  });
+  assert.equal((await hrProfile.json()).organization, "Brightbyte Studio");
+
+  const inviteCode = createHRInvite("One-time Company");
+  const invitedHR = await postJson("/api/auth/hr-register", {
+    inviteCode,
+    username: "invited-reviewer",
+    password: "password123",
+  });
+  assert.equal(invitedHR.status, 201);
+  assert.equal((await invitedHR.json()).role, "hr");
+  const reusedInvite = await postJson("/api/auth/hr-register", {
+    inviteCode,
+    username: "second-reviewer",
+    password: "password123",
+  });
+  assert.equal(reusedInvite.status, 400);
 
   const profile = await fetch(`${baseUrl}/api/auth/me`, {
     headers: { Cookie: user.cookieHeader },
@@ -167,7 +249,8 @@ test("rejects unauthenticated and non-admin access to administrator routes", asy
     headers: { Cookie: user.cookieHeader },
   });
   assert.equal(people.status, 200);
-  assert.equal((await people.json()).users.length, 3);
+  const peopleData = await people.json();
+  assert.deepEqual(peopleData.users.map(({ username }) => username).sort(), ["outsider", "person"]);
 });
 
 test("provides an authenticated public directory without exposing admin-only fields", async () => {
@@ -179,7 +262,7 @@ test("provides an authenticated public directory without exposing admin-only fie
   });
   assert.equal(response.status, 200);
   const { users } = await response.json();
-  assert.deepEqual(users.map(({ username }) => username), ["admin", "outsider"]);
+  assert.deepEqual(users.map(({ username }) => username), ["outsider"]);
   assert.ok(users.every((entry) => (
     Object.keys(entry).sort().join(",") === "displayName,uid,username"
   )));
@@ -243,6 +326,7 @@ test("lets students apply once and restricts application review to administrator
   assert.equal(application.userId, user.uid);
   assert.equal(application.internshipTitle, "Frontend Developer Intern");
   assert.equal(application.status, "Applied");
+  assert.equal(application.hasResume, false);
 
   const duplicate = await postJson("/api/applications", { internshipId: "it-frontend" }, user);
   assert.equal(duplicate.status, 409);
@@ -302,6 +386,141 @@ test("lets students apply once and restricts application review to administrator
     headers: { Cookie: admin.cookieHeader },
   });
   assert.equal(invalidOffset.status, 400);
+});
+
+test("HR reviews only assigned-company applications and authorized resumes", async () => {
+  const categoryResponse = await postJson("/api/categories", { name: "Resume Review" }, admin);
+  assert.equal(categoryResponse.status, 201);
+  const category = await categoryResponse.json();
+  const companyInternshipResponse = await postJson("/api/internships", {
+    title: "Brightbyte Intern",
+    organization: "Brightbyte Studio",
+    categoryId: category.id,
+    description: "Internship for the HR resume review test.",
+  }, admin);
+  const companyInternship = await companyInternshipResponse.json();
+  const otherInternshipResponse = await postJson("/api/internships", {
+    title: "Other Company Intern",
+    organization: "Other Company",
+    categoryId: category.id,
+    description: "Internship outside the HR account's company.",
+  }, admin);
+  const otherInternship = await otherInternshipResponse.json();
+  const otherCompanyInvite = createHRInvite("Other Company");
+  const otherHRRegistration = await postJson("/api/auth/hr-register", {
+    inviteCode: otherCompanyInvite,
+    username: "other-reviewer",
+    password: "password123",
+  });
+  assert.equal(otherHRRegistration.status, 201);
+  const otherHR = await loginHR("other-reviewer");
+
+  const applicationForm = new FormData();
+  applicationForm.append("internshipId", companyInternship.id);
+  applicationForm.append(
+    "resume",
+    new Blob(["%PDF-1.7\nCandidate resume"], { type: "application/pdf" }),
+    "candidate-resume.pdf"
+  );
+  const createdResponse = await postForm("/api/applications", applicationForm, user);
+  assert.equal(createdResponse.status, 201);
+  const application = await createdResponse.json();
+  assert.equal(application.hasResume, true);
+
+  const otherApplicationForm = new FormData();
+  otherApplicationForm.append("internshipId", otherInternship.id);
+  otherApplicationForm.append(
+    "resume",
+    new Blob(["%PDF-1.7\nOther company candidate"], { type: "application/pdf" }),
+    "other-candidate.pdf"
+  );
+  const otherApplicationResponse = await postForm("/api/applications", otherApplicationForm, outsider);
+  assert.equal(otherApplicationResponse.status, 201);
+  const otherApplication = await otherApplicationResponse.json();
+  assert.equal(otherApplication.hasResume, true);
+
+  const companyApplicationsResponse = await fetch(`${baseUrl}/api/applications`, {
+    headers: { Cookie: hr.cookieHeader },
+  });
+  assert.equal(companyApplicationsResponse.status, 200);
+  const companyApplications = await companyApplicationsResponse.json();
+  assert.ok(companyApplications.applications.some((item) => item.id === application.id));
+  assert.ok(companyApplications.applications.every(
+    (item) => item.organization.toLowerCase() === "brightbyte studio"
+  ));
+  assert.equal(companyApplications.applications.find((item) => item.id === application.id).hasResume, true);
+
+  const otherCompanyApplicationsResponse = await fetch(`${baseUrl}/api/applications`, {
+    headers: { Cookie: otherHR.cookieHeader },
+  });
+  const otherCompanyApplications = await otherCompanyApplicationsResponse.json();
+  assert.ok(otherCompanyApplications.applications.some((item) => item.id === otherApplication.id));
+  assert.ok(otherCompanyApplications.applications.every(
+    (item) => item.organization.toLowerCase() === "other company"
+  ));
+
+  const updated = await fetch(`${baseUrl}/api/applications/${application.id}`, {
+    method: "PATCH",
+    headers: {
+      Cookie: hr.cookieHeader,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ status: "Under review" }),
+  });
+  assert.equal(updated.status, 200);
+  assert.equal((await updated.json()).status, "Under review");
+
+  const forbiddenUpdate = await fetch(`${baseUrl}/api/applications/${otherApplication.id}`, {
+    method: "PATCH",
+    headers: {
+      Cookie: hr.cookieHeader,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ status: "Rejected" }),
+  });
+  assert.equal(forbiddenUpdate.status, 404);
+
+  const crossCompanyResume = await fetch(`${baseUrl}/api/applications/${otherApplication.id}/resume`, {
+    headers: { Cookie: hr.cookieHeader },
+  });
+  assert.equal(crossCompanyResume.status, 404);
+
+  const hrResume = await fetch(`${baseUrl}/api/applications/${application.id}/resume`, {
+    headers: { Cookie: hr.cookieHeader },
+  });
+  assert.equal(hrResume.status, 200);
+  assert.match(hrResume.headers.get("content-disposition"), /candidate-resume\.pdf/);
+  assert.equal(Buffer.from(await hrResume.arrayBuffer()).toString(), "%PDF-1.7\nCandidate resume");
+
+  const otherHRResume = await fetch(`${baseUrl}/api/applications/${otherApplication.id}/resume`, {
+    headers: { Cookie: otherHR.cookieHeader },
+  });
+  assert.equal(otherHRResume.status, 200);
+
+  const applicantResume = await fetch(`${baseUrl}/api/applications/${application.id}/resume`, {
+    headers: { Cookie: user.cookieHeader },
+  });
+  assert.equal(applicantResume.status, 200);
+
+  const otherUserResume = await fetch(`${baseUrl}/api/applications/${application.id}/resume`, {
+    headers: { Cookie: outsider.cookieHeader },
+  });
+  assert.equal(otherUserResume.status, 404);
+
+  const adminResume = await fetch(`${baseUrl}/api/applications/${application.id}/resume`, {
+    headers: { Cookie: admin.cookieHeader },
+  });
+  assert.equal(adminResume.status, 403);
+
+  const invalidResumeForm = new FormData();
+  invalidResumeForm.append("internshipId", "it-qa");
+  invalidResumeForm.append(
+    "resume",
+    new Blob(["not a PDF"], { type: "application/pdf" }),
+    "invalid.pdf"
+  );
+  const invalidResume = await postForm("/api/applications", invalidResumeForm, outsider);
+  assert.equal(invalidResume.status, 400);
 });
 
 test("resolves database internships and blocks applications after a listing closes", async () => {
@@ -497,6 +716,7 @@ test("closes the API test server and in-memory database", async () => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
   db.close();
+  fs.rmSync(resumeDirectory, { recursive: true, force: true });
 });
 
 test("persists SQLite data when reopening the database file", async () => {
@@ -579,7 +799,11 @@ test("migrates existing email accounts to usernames without losing email or rela
     assert.equal(migrated.prepare("SELECT password_hash FROM users WHERE id = ?").get("user-a").password_hash, "hash-a");
     assert.equal(migrated.prepare("SELECT COUNT(*) AS count FROM attendance").get().count, 1);
     assert.deepEqual(migrated.prepare("PRAGMA foreign_key_check").all(), []);
-    assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 4);
+    assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 5);
+    migrated.prepare(`
+      INSERT INTO users (id, username, password_hash, role, organization, created_at, updated_at)
+      VALUES ('hr-user', 'hr_user', 'hash', 'hr', 'Company', 'created', 'updated')
+    `).run();
     migrated.close();
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
@@ -612,7 +836,7 @@ test("adds the email column to an existing username database", () => {
       const oldUser = migrated.prepare("SELECT username, email FROM users WHERE id = ?").get("old-user");
       assert.equal(oldUser.username, "old_user");
       assert.equal(oldUser.email, null);
-      assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 4);
+      assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 5);
       migrated.prepare(`
         INSERT INTO users (id, username, email, password_hash, created_at, updated_at)
         VALUES ('new-user', 'new_user', 'new@example.com', 'stored-hash', 'created', 'updated')

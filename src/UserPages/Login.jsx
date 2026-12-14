@@ -46,13 +46,7 @@ const Login = () => {
             }));
             setUsername('');
             setPassword('');
-            if (data.role === 'admin') {
-                const hrUrl = new URL('/', window.location.href);
-                hrUrl.port = process.env.REACT_APP_HR_PORT || '3002';
-                window.location.assign(hrUrl.href);
-            } else {
-                navigate('/landing');
-            }
+            navigate('/landing');
         } catch (loginError) {
             setError(
                 loginError instanceof TypeError

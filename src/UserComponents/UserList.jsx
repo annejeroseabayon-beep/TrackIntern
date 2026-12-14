@@ -94,6 +94,10 @@ const UserList = ({ onMessageUser, onSelectUser, selectedUserId }) => {
         const normalizedSearch = search.trim().toLowerCase();
 
         return users.filter((user) => {
+            if (['admin', 'hr'].includes(String(user?.role || '').toLowerCase())) {
+                return false;
+            }
+
             const userId = getUserId(user);
             const email = (user?.email || '').toLowerCase();
             const name = (user?.displayName || user?.username || user?.name || user?.email || '').toLowerCase();

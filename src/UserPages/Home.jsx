@@ -39,6 +39,8 @@ const Home = () => {
     const [applications, setApplications] = useState([]);
     const [isLoadingApplications, setIsLoadingApplications] = useState(true);
     const [applyingId, setApplyingId] = useState("");
+    const [pendingApplication, setPendingApplication] = useState(null);
+    const [resumeFile, setResumeFile] = useState(null);
     const [applicationError, setApplicationError] = useState("");
     const [category, setCategory] = useState(
         () => localStorage.getItem("selectedCourse") || "All fields"
@@ -78,19 +80,29 @@ const Home = () => {
         [applications]
     );
 
-    async function applyToInternship(internship) {
-        setApplyingId(internship.id);
+    function applyToInternship(internship) {
+        setPendingApplication(internship);
+        setResumeFile(null);
+        setApplicationError("");
+    }
+
+    async function submitApplication(event) {
+        event.preventDefault();
+        if (!pendingApplication) return;
+        setApplyingId(pendingApplication.id);
         setApplicationError("");
         try {
+            const formData = new FormData();
+            formData.append("internshipId", pendingApplication.id);
+            if (resumeFile) formData.append("resume", resumeFile);
             const response = await apiFetch("/api/applications", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ internshipId: internship.id }),
+                body: formData,
             });
             const application = await readApplicationResponse(response, "Unable to submit your application.");
             if (
                 typeof application.id !== "string" ||
-                application.internshipId !== internship.id
+                application.internshipId !== pendingApplication.id
             ) {
                 throw new Error("The server returned an invalid application.");
             }
@@ -99,6 +111,8 @@ const Home = () => {
                     ? previousApplications
                     : [application, ...previousApplications]
             ));
+            setPendingApplication(null);
+            setResumeFile(null);
         } catch (applyError) {
             setApplicationError(applyError.message || "Unable to submit your application.");
         } finally {
@@ -139,7 +153,9 @@ const Home = () => {
                     </div>
                 </div>
 
-                {applicationError && <p className="jobs-application-error" role="alert">{applicationError}</p>}
+                {applicationError && !pendingApplication && (
+                    <p className="jobs-application-error" role="alert">{applicationError}</p>
+                )}
 
                 {visibleJobCount > 0 ? (
                     visibleCourses.map(({ category: courseCategory, Component }) => (
@@ -160,6 +176,45 @@ const Home = () => {
                     </div>
                 )}
             </section>
+            {pendingApplication && (
+                <div className="application-dialog-backdrop">
+                    <section
+                        className="application-dialog"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="application-dialog-title"
+                    >
+                        <h2 id="application-dialog-title">Apply to {pendingApplication.title}</h2>
+                        <p>{pendingApplication.company}</p>
+                        <form onSubmit={submitApplication}>
+                            <label htmlFor="application-resume">Resume (optional)</label>
+                            <input
+                                id="application-resume"
+                                type="file"
+                                accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                onChange={(event) => setResumeFile(event.target.files?.[0] || null)}
+                            />
+                            <p>PDF, DOC, or DOCX; maximum 10 MB.</p>
+                            {applicationError && <p className="jobs-application-error" role="alert">{applicationError}</p>}
+                            <div className="application-dialog__actions">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setPendingApplication(null);
+                                        setApplicationError("");
+                                    }}
+                                    disabled={Boolean(applyingId)}
+                                >
+                                    Cancel
+                                </button>
+                                <button type="submit" disabled={Boolean(applyingId)}>
+                                    {applyingId ? "Submitting..." : "Submit application"}
+                                </button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
+            )}
             <footer className="jobs-footer">TrackIntern <span></span></footer>
         </StudentLayout>
     );

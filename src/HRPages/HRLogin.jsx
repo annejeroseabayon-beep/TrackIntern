@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import "./HRAuth.css";
+import "./HRLogin.css";
 
 function HRLogin({ onAuthenticated }) {
   const [username, setUsername] = useState("");
@@ -47,16 +47,9 @@ function HRLogin({ onAuthenticated }) {
   };
 
   return (
-    <main className="hr-auth-page hr-auth-login-page">
-      <div className="hr-auth-layout">
-        <section className="hr-auth-card" aria-labelledby="hr-login-title">
-          <div className="hr-auth-card-heading">
-            <span className="hr-auth-card-icon" aria-hidden="true">HR</span>
-            <div>
-              <p className="hr-auth-card-kicker">HR PORTAL</p>
-              <h2 id="hr-login-title">Sign in</h2>
-            </div>
-          </div>
+    <main className="hr-login-page">
+      <div className="hr-login-card" role="region" aria-labelledby="hr-login-title">
+          <h1 id="hr-login-title">HR Login</h1>
 
           <form onSubmit={handleLogin} autoComplete="on">
             <label htmlFor="hr-login-username">Username</label>
@@ -64,7 +57,7 @@ function HRLogin({ onAuthenticated }) {
               id="hr-login-username"
               type="text"
               autoComplete="username"
-              placeholder="Your HR username"
+              placeholder="Username"
               value={username}
               onChange={(event) => setUsername(event.target.value)}
               required
@@ -75,23 +68,20 @@ function HRLogin({ onAuthenticated }) {
               id="hr-login-password"
               type="password"
               autoComplete="current-password"
-              placeholder="Your password"
+              placeholder="Password"
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               required
             />
 
-            {error && <p className="hr-auth-error" role="alert">{error}</p>}
+            {error && <p className="hr-login-error" role="alert">{error}</p>}
 
             <button type="submit" disabled={isSubmitting}>
               {isSubmitting ? "Signing in..." : "Sign in"}
               <span aria-hidden="true">→</span>
             </button>
-            <Link className="hr-auth-secondary-button" to="/signup">Create account</Link>
+            <Link className="hr-login-secondary" to="/hr/signup">Create account</Link>
           </form>
-
-          <p className="hr-auth-access-note">Admin-approved accounts only.</p>
-        </section>
       </div>
     </main>
   );

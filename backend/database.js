@@ -2,7 +2,7 @@ const fs = require("fs");
 const path = require("path");
 const { DatabaseSync } = require("node:sqlite");
 
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 
 const schema = `
   CREATE TABLE IF NOT EXISTS users (
@@ -11,7 +11,8 @@ const schema = `
     email TEXT COLLATE NOCASE,
     password_hash TEXT NOT NULL,
     display_name TEXT NOT NULL DEFAULT '',
-    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin')),
+    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'hr')),
+    organization TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -64,12 +65,27 @@ const schema = `
     category TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'Applied'
       CHECK (status IN ('Applied', 'Under review', 'Accepted', 'Rejected')),
+    resume_storage_key TEXT,
+    resume_file_name TEXT,
+    resume_mime_type TEXT,
+    resume_size INTEGER,
     applied_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     UNIQUE (user_id, internship_id)
   );
   CREATE INDEX IF NOT EXISTS applications_status_date_idx ON applications(status, applied_at);
   CREATE INDEX IF NOT EXISTS applications_user_date_idx ON applications(user_id, applied_at);
+
+  CREATE TABLE IF NOT EXISTS hr_invites (
+    id TEXT PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    organization TEXT NOT NULL,
+    expires_at INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    used_at TEXT,
+    used_by TEXT REFERENCES users(id) ON DELETE SET NULL
+  );
+  CREATE INDEX IF NOT EXISTS hr_invites_expiry_idx ON hr_invites(expires_at);
 
   CREATE TABLE IF NOT EXISTS attendance (
     id TEXT PRIMARY KEY,
@@ -184,6 +200,51 @@ function migrateEmailUsersToUsernames(db) {
   }
 }
 
+function migrateUserRoles(db) {
+  const usersTable = db.prepare("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'users'").get();
+  if (!usersTable || usersTable.sql.includes("'hr'")) return;
+
+  const columns = db.prepare("PRAGMA table_info(users)").all();
+  const hasOrganization = columns.some((column) => column.name === "organization");
+  db.exec("PRAGMA foreign_keys = OFF");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec(`
+      CREATE TABLE users_v5 (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+        email TEXT COLLATE NOCASE,
+        password_hash TEXT NOT NULL,
+        display_name TEXT NOT NULL DEFAULT '',
+        role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user', 'admin', 'hr')),
+        organization TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
+    db.exec(`
+      INSERT INTO users_v5 (
+        id, username, email, password_hash, display_name, role, organization, created_at, updated_at
+      )
+      SELECT id, username, email, password_hash, display_name, role,
+             ${hasOrganization ? "organization" : "NULL"}, created_at, updated_at
+      FROM users
+    `);
+    db.exec("DROP TABLE users");
+    db.exec("ALTER TABLE users_v5 RENAME TO users");
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  } finally {
+    db.exec("PRAGMA foreign_keys = ON");
+  }
+  const violations = db.prepare("PRAGMA foreign_key_check").all();
+  if (violations.length > 0) {
+    throw new Error("Database migration found foreign-key violations.");
+  }
+}
+
 function openDatabase(databasePath = process.env.SQLITE_DATABASE_PATH || path.join(__dirname, "data", "trackintern.sqlite")) {
   if (databasePath !== ":memory:") {
     const resolvedPath = path.resolve(databasePath);
@@ -219,7 +280,22 @@ function openDatabase(databasePath = process.env.SQLITE_DATABASE_PATH || path.jo
   } else if (hasUsersTable && !hasEmailColumn) {
     db.exec("ALTER TABLE users ADD COLUMN email TEXT COLLATE NOCASE");
   }
+  migrateUserRoles(db);
   db.exec(schema);
+  const applicationColumns = db.prepare("PRAGMA table_info(applications)").all();
+  const applicationColumnNames = new Set(applicationColumns.map((column) => column.name));
+  if (!applicationColumnNames.has("resume_storage_key")) {
+    db.exec("ALTER TABLE applications ADD COLUMN resume_storage_key TEXT");
+  }
+  if (!applicationColumnNames.has("resume_file_name")) {
+    db.exec("ALTER TABLE applications ADD COLUMN resume_file_name TEXT");
+  }
+  if (!applicationColumnNames.has("resume_mime_type")) {
+    db.exec("ALTER TABLE applications ADD COLUMN resume_mime_type TEXT");
+  }
+  if (!applicationColumnNames.has("resume_size")) {
+    db.exec("ALTER TABLE applications ADD COLUMN resume_size INTEGER");
+  }
   if (schemaVersion < SCHEMA_VERSION) {
     db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   }
