@@ -39,14 +39,29 @@ describe("internship applications", () => {
     });
 
     it("submits an optional resume with the application", async () => {
-        apiFetch
-            .mockResolvedValueOnce(response({ applications: [] }))
-            .mockResolvedValueOnce(response({
+        apiFetch.mockImplementation((url) => {
+            if (url === "/api/applications?limit=100") {
+                return Promise.resolve(response({ applications: [] }));
+            }
+            if (url === "/api/internships?limit=100") {
+                return Promise.resolve(response({
+                    internships: [{
+                        id: "it-frontend",
+                        title: "Frontend Developer Intern",
+                        organization: "Brightbyte Studio",
+                        category: "Information Technology",
+                        description: "Build web interfaces.",
+                        requirements: ["React"],
+                    }],
+                }));
+            }
+            return Promise.resolve(response({
                 id: "application-1",
                 internshipId: "it-frontend",
                 status: "Applied",
                 hasResume: true,
             }));
+        });
 
         render(<Home />);
         const applyButton = (await screen.findAllByRole("button", { name: "Apply" }))[0];
@@ -60,12 +75,11 @@ describe("internship applications", () => {
         fireEvent.click(screen.getByRole("button", { name: "Submit application" }));
 
         await waitFor(() => {
-            expect(apiFetch).toHaveBeenNthCalledWith(2, "/api/applications", expect.objectContaining({
-                method: "POST",
-                body: expect.any(FormData),
+            expect(apiFetch).toHaveBeenCalledWith("/api/applications", expect.objectContaining({
+                method: "POST", body: expect.any(FormData),
             }));
         });
-        const submittedForm = apiFetch.mock.calls[1][1].body;
+        const submittedForm = apiFetch.mock.calls.find(([url]) => url === "/api/applications")[1].body;
         expect(submittedForm.get("internshipId")).toBe("it-frontend");
         expect(submittedForm.get("resume").name).toBe("intern-resume.pdf");
         expect(await screen.findByText("Applied")).toBeTruthy();

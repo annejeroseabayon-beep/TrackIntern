@@ -8,11 +8,11 @@ export const courseOptions = [
     { value: 'Hospitality Management', label: 'Hospitality Management' },
 ];
 
-const Categories = ({ value, onChange }) => (
+const Categories = ({ value, onChange, options = courseOptions }) => (
     <label className="jobs-category">
         <span className="jobs-visually-hidden">Filter by course</span>
         <select value={value} onChange={(event) => onChange(event.target.value)}>
-            {courseOptions.map((course) => (
+            {options.map((course) => (
                 <option key={course.value} value={course.value}>{course.label}</option>
             ))}
         </select>

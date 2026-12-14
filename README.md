@@ -10,7 +10,7 @@ The website needs the API server and the relevant frontend. Start each in a sepa
 4. Start the HR portal with `npm run start:hr` and open [http://localhost:3003](http://localhost:3003).
 5. To start the separate admin portal, run `npm run start:admin` and open [http://localhost:3002](http://localhost:3002).
 
-The student website, HR portal, and admin portal use the same backend on port 3001. Student accounts can apply to internship listings and optionally attach a PDF, DOC, or DOCX resume. HR accounts are company-scoped and must be created with an invitation. The admin portal remains separate from the HR portal.
+The student website, HR portal, and admin portal use the same backend on port 3001. Student accounts can apply to internship listings and optionally attach a PDF, DOC, or DOCX resume. HR accounts are company-scoped and must be created with an invitation. The separate admin portal manages intern accounts, jobs, and hiring companies; it is not merged with the HR portal.
 
 Keep the backend terminal running while you use either website. If it is stopped, API requests such as login will fail.
 

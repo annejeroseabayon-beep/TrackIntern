@@ -88,13 +88,30 @@ function categoryRecord(row) {
   };
 }
 
+function companyRecord(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    status: row.status,
+    jobCount: row.jobCount || 0,
+    hrCount: row.hrCount || 0,
+    inviteCount: row.inviteCount || 0,
+    applicationCount: row.applicationCount || 0,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
+
 function internshipRecord(row) {
   if (!row) return null;
   return {
     id: row.id,
     title: row.title,
     organization: row.organization,
+    companyId: row.companyId,
     categoryId: row.categoryId,
+    category: row.category,
     description: row.description,
     location: row.location,
     requirements: JSON.parse(row.requirements),
@@ -105,6 +122,82 @@ function internshipRecord(row) {
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
+}
+
+function seedInternshipCatalog(db, adminId, manageTransaction = true) {
+  const seedKey = "sample-internships-v1";
+  if (db.prepare("SELECT 1 FROM catalog_seed_state WHERE seed_key = ?").get(seedKey)) return;
+  if (manageTransaction) db.exec("BEGIN IMMEDIATE");
+  try {
+    const now = new Date().toISOString();
+    const findCategory = db.prepare("SELECT id FROM categories WHERE name = ? COLLATE NOCASE LIMIT 1");
+    const insertCategory = db.prepare(`
+      INSERT INTO categories (id, name, description, created_by, created_at, updated_at)
+      VALUES (?, ?, '', ?, ?, ?)
+    `);
+    const findCompany = db.prepare("SELECT id, name FROM companies WHERE name = ? COLLATE NOCASE");
+    const insertCompany = db.prepare(`
+      INSERT OR IGNORE INTO companies (id, name, status, created_at, updated_at)
+      VALUES (?, ?, 'active', ?, ?)
+    `);
+    const insertInternship = db.prepare(`
+      INSERT OR IGNORE INTO internships (
+        id, title, organization, company_id, category_id, description, location, requirements,
+        application_url, deadline, status, created_by, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, NULL, 'open', ?, ?, ?)
+    `);
+
+    for (const listing of internshipCatalog) {
+      let category = findCategory.get(listing.category);
+      if (!category) {
+        const categoryId = randomUUID();
+        insertCategory.run(categoryId, listing.category, adminId, now, now);
+        category = { id: categoryId };
+      }
+
+      let company = findCompany.get(listing.company);
+      if (!company) {
+        const companyId = randomUUID();
+        insertCompany.run(companyId, listing.company.trim(), now, now);
+        company = findCompany.get(listing.company);
+      }
+      if (!company) throw new Error(`Unable to create company for internship ${listing.id}.`);
+
+      insertInternship.run(
+        listing.id,
+        listing.title,
+        company.name || listing.company,
+        company.id,
+        category.id,
+        listing.description,
+        listing.location || "",
+        JSON.stringify(listing.tags || []),
+        adminId,
+        now,
+        now
+      );
+    }
+
+    db.prepare("INSERT INTO catalog_seed_state (seed_key, seeded_at) VALUES (?, ?)")
+      .run(seedKey, now);
+    if (manageTransaction) db.exec("COMMIT");
+  } catch (error) {
+    if (manageTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+function findOrCreateActiveCompany(db, name, timestamp = new Date().toISOString()) {
+  let company = db.prepare("SELECT id, name, status FROM companies WHERE name = ? COLLATE NOCASE").get(name);
+  if (company) return company.status === "active" ? company : null;
+
+  const id = randomUUID();
+  db.prepare(`
+    INSERT INTO companies (id, name, status, created_at, updated_at)
+    VALUES (?, ?, 'active', ?, ?)
+  `).run(id, name, timestamp, timestamp);
+  company = db.prepare("SELECT id, name, status FROM companies WHERE id = ?").get(id);
+  return company;
 }
 
 function attendanceRecord(row) {
@@ -187,6 +280,7 @@ const categoryColumns = { name: "name", description: "description" };
 const internshipColumns = {
   title: "title",
   organization: "organization",
+  companyId: "company_id",
   categoryId: "category_id",
   description: "description",
   location: "location",
@@ -257,6 +351,8 @@ function createApp({
   if (!db || typeof db.prepare !== "function") {
     throw new Error("A SQLite database connection is required.");
   }
+  const existingAdmin = db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY created_at LIMIT 1").get();
+  if (existingAdmin) seedInternshipCatalog(db, existingAdmin.id);
 
   const userRegistrationLimiter = createAuthLimiter(5, "Too many registration attempts. Try again later.");
   const adminRegistrationLimiter = createAuthLimiter(5, "Too many registration attempts. Try again later.");
@@ -421,10 +517,25 @@ function createApp({
     const uid = randomUUID();
     const timestamp = new Date().toISOString();
     const passwordHash = await hashPassword(password);
-    db.prepare(`
-      INSERT INTO users (id, username, email, password_hash, display_name, role, created_at, updated_at)
-      VALUES (?, ?, NULL, ?, ?, 'admin', ?, ?)
-    `).run(uid, normalizedUsername, passwordHash, normalizedUsername, timestamp, timestamp);
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      if (db.prepare("SELECT 1 FROM users WHERE role = 'admin'").get()) {
+        db.exec("ROLLBACK");
+        return res.status(403).json({ error: "An administrator account already exists." });
+      }
+      db.prepare(`
+        INSERT INTO users (id, username, email, password_hash, display_name, role, created_at, updated_at)
+        VALUES (?, ?, NULL, ?, ?, 'admin', ?, ?)
+      `).run(uid, normalizedUsername, passwordHash, normalizedUsername, timestamp, timestamp);
+      seedInternshipCatalog(db, uid, false);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      if (error.message.includes("UNIQUE constraint failed: users.username")) {
+        return res.status(409).json({ error: "That username is already taken." });
+      }
+      throw error;
+    }
 
     return res.status(201).json({
       uid,
@@ -456,10 +567,14 @@ function createApp({
     const normalizedUsername = requestedUsername.trim().toLowerCase();
     const tokenHash = hashToken(inviteCode);
     const invite = db.prepare(`
-      SELECT organization FROM hr_invites
+      SELECT organization,
+             COALESCE(company_id, (
+               SELECT id FROM companies WHERE name = hr_invites.organization COLLATE NOCASE
+             )) AS companyId
+      FROM hr_invites
       WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
     `).get(tokenHash, Date.now());
-    if (!invite) {
+    if (!invite || !invite.companyId) {
       return res.status(400).json({ error: "This HR invitation is invalid, expired, or already used." });
     }
     if (db.prepare("SELECT 1 FROM users WHERE username = ? COLLATE NOCASE").get(normalizedUsername)) {
@@ -472,9 +587,10 @@ function createApp({
     db.exec("BEGIN IMMEDIATE");
     try {
       db.prepare(`
-        INSERT INTO users (id, username, email, password_hash, display_name, role, organization, created_at, updated_at)
-        VALUES (?, ?, NULL, ?, ?, 'hr', ?, ?, ?)
-      `).run(uid, normalizedUsername, passwordHash, normalizedUsername, invite.organization, timestamp, timestamp);
+        INSERT INTO users (
+          id, username, email, password_hash, display_name, role, organization, company_id, created_at, updated_at
+        ) VALUES (?, ?, NULL, ?, ?, 'hr', ?, ?, ?, ?)
+      `).run(uid, normalizedUsername, passwordHash, normalizedUsername, invite.organization, invite.companyId, timestamp, timestamp);
       const claimed = db.prepare(`
         UPDATE hr_invites SET used_at = ?, used_by = ?
         WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
@@ -499,6 +615,7 @@ function createApp({
       displayName: normalizedUsername,
       role: "hr",
       organization: invite.organization,
+      companyId: invite.companyId,
     });
   }));
 
@@ -515,12 +632,14 @@ function createApp({
 
     const user = identity.includes("@")
       ? db.prepare(`
-        SELECT id AS uid, username, email, display_name AS displayName, role, password_hash AS passwordHash
-        FROM users WHERE email = ? COLLATE NOCASE
+        SELECT id AS uid, username, email, display_name AS displayName, role,
+               organization, company_id AS companyId, password_hash AS passwordHash
+        FROM users WHERE email = ? COLLATE NOCASE AND is_active = 1
       `).get(identity.trim())
       : db.prepare(`
-        SELECT id AS uid, username, email, display_name AS displayName, role, password_hash AS passwordHash
-        FROM users WHERE username = ? COLLATE NOCASE
+        SELECT id AS uid, username, email, display_name AS displayName, role,
+               organization, company_id AS companyId, password_hash AS passwordHash
+        FROM users WHERE username = ? COLLATE NOCASE AND is_active = 1
       `).get(identity.trim());
     const passwordMatches = user ? await verifyPassword(body.password, user.passwordHash) : false;
     if (!user || !passwordMatches || (requiredRole && user.role !== requiredRole)) {
@@ -537,6 +656,7 @@ function createApp({
       displayName: user.displayName,
       role: user.role,
       organization: user.organization,
+      companyId: user.companyId,
     });
   };
 
@@ -575,6 +695,7 @@ function createApp({
     displayName: req.user.displayName,
     role: req.user.role,
     organization: req.user.organization,
+    companyId: req.user.companyId,
     });
   });
 
@@ -589,6 +710,64 @@ function createApp({
       ORDER BY username LIMIT ?
     `).all(limit);
     return res.json({ users });
+  });
+
+  app.get("/api/admin/users", requireAuth, requireAdmin, (req, res) => {
+    const limit = readLimit(req, res);
+    if (limit === null) return;
+    const users = db.prepare(`
+      SELECT u.id AS uid, u.username, u.display_name AS displayName,
+             u.created_at AS createdAt, u.is_active AS isActive,
+             (SELECT COUNT(*) FROM applications a WHERE a.user_id = u.id) AS applicationCount,
+             (SELECT COUNT(*) FROM attendance at WHERE at.user_id = u.id) AS attendanceCount,
+             (SELECT COUNT(*) FROM conversations c
+              WHERE c.participant_a = u.id OR c.participant_b = u.id) AS conversationCount
+      FROM users u
+      WHERE u.role = 'user'
+      ORDER BY u.created_at DESC, u.username
+      LIMIT ?
+    `).all(limit).map((user) => ({ ...user, isActive: Boolean(user.isActive) }));
+    return res.json({ users });
+  });
+
+  app.patch("/api/admin/users/:uid", requireAuth, requireAdmin, (req, res) => {
+    if (!isValidDocumentId(req.params.uid)) {
+      return res.status(400).json({ error: "A valid user ID is required." });
+    }
+    if (!req.body || Object.keys(req.body).length !== 1 || typeof req.body.isActive !== "boolean") {
+      return res.status(400).json({ error: "isActive must be a boolean." });
+    }
+    const user = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'user'").get(req.params.uid);
+    if (!user) return res.status(404).json({ error: "Intern account not found." });
+    db.prepare("UPDATE users SET is_active = ?, updated_at = ? WHERE id = ?")
+      .run(Number(req.body.isActive), new Date().toISOString(), req.params.uid);
+    if (!req.body.isActive) {
+      db.prepare("DELETE FROM sessions WHERE user_id = ?").run(req.params.uid);
+    }
+    return res.json({ uid: req.params.uid, isActive: req.body.isActive });
+  });
+
+  app.delete("/api/admin/users/:uid", requireAuth, requireAdmin, (req, res) => {
+    if (!isValidDocumentId(req.params.uid)) {
+      return res.status(400).json({ error: "A valid user ID is required." });
+    }
+    const user = db.prepare("SELECT id FROM users WHERE id = ? AND role = 'user'").get(req.params.uid);
+    if (!user) return res.status(404).json({ error: "Intern account not found." });
+    const activity = db.prepare(`
+      SELECT
+        (SELECT COUNT(*) FROM applications WHERE user_id = ?) AS applications,
+        (SELECT COUNT(*) FROM attendance WHERE user_id = ?) AS attendance,
+        (SELECT COUNT(*) FROM conversations
+         WHERE participant_a = ? OR participant_b = ?) AS conversations
+    `).get(req.params.uid, req.params.uid, req.params.uid, req.params.uid);
+    if (activity.applications || activity.attendance || activity.conversations) {
+      return res.status(409).json({
+        error: "This account has linked activity. Deactivate it instead of permanently deleting it.",
+        activity,
+      });
+    }
+    db.prepare("DELETE FROM users WHERE id = ?").run(req.params.uid);
+    return res.status(204).end();
   });
 
   app.get("/api/directory", requireAuth, (req, res) => {
@@ -641,6 +820,80 @@ function createApp({
       FROM users WHERE id = ?
     `).get(req.params.uid);
     return res.json(profile);
+  });
+
+  const companyQuery = `
+    SELECT c.id, c.name, c.status, c.created_at AS createdAt, c.updated_at AS updatedAt,
+           (SELECT COUNT(*) FROM internships i WHERE i.company_id = c.id) AS jobCount,
+           (SELECT COUNT(*) FROM users u WHERE u.company_id = c.id AND u.role = 'hr') AS hrCount,
+           (SELECT COUNT(*) FROM hr_invites h WHERE h.company_id = c.id) AS inviteCount,
+           (SELECT COUNT(*) FROM applications a WHERE a.company_id = c.id) AS applicationCount
+    FROM companies c
+  `;
+
+  app.get("/api/admin/companies", requireAuth, requireAdmin, (req, res) => {
+    const limit = readLimit(req, res);
+    if (limit === null) return;
+    const rows = db.prepare(`${companyQuery} ORDER BY c.name LIMIT ?`).all(limit);
+    return res.json({ companies: rows.map(companyRecord) });
+  });
+
+  app.post("/api/admin/companies", requireAuth, requireAdmin, (req, res) => {
+    const body = req.body;
+    if (
+      !body || typeof body !== "object" || Array.isArray(body) ||
+      Object.keys(body).some((field) => field !== "name") ||
+      typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 150
+    ) {
+      return res.status(400).json({ error: "name must be a non-empty string of at most 150 characters." });
+    }
+    const name = body.name.trim();
+    const id = randomUUID();
+    const timestamp = new Date().toISOString();
+    try {
+      db.prepare(`
+        INSERT INTO companies (id, name, status, created_at, updated_at)
+        VALUES (?, ?, 'active', ?, ?)
+      `).run(id, name, timestamp, timestamp);
+    } catch (error) {
+      if (error.message.includes("UNIQUE constraint failed: companies.name")) {
+        return res.status(409).json({ error: "A company with that name already exists." });
+      }
+      throw error;
+    }
+    const row = db.prepare(`${companyQuery} WHERE c.id = ?`).get(id);
+    return res.status(201).json(companyRecord(row));
+  });
+
+  app.patch("/api/admin/companies/:id", requireAuth, requireAdmin, requireDocumentId, (req, res) => {
+    const body = req.body;
+    if (
+      !body || typeof body !== "object" || Array.isArray(body) ||
+      Object.keys(body).length !== 1 || !["active", "archived"].includes(body.status)
+    ) {
+      return res.status(400).json({ error: "status must be active or archived." });
+    }
+    const result = db.prepare("UPDATE companies SET status = ?, updated_at = ? WHERE id = ?")
+      .run(body.status, new Date().toISOString(), req.params.id);
+    if (result.changes === 0) return res.status(404).json({ error: "Company not found." });
+    if (body.status === "archived") {
+      db.prepare("UPDATE internships SET status = 'closed', updated_at = ? WHERE company_id = ? AND status = 'open'")
+        .run(new Date().toISOString(), req.params.id);
+    }
+    const row = db.prepare(`${companyQuery} WHERE c.id = ?`).get(req.params.id);
+    return res.json(companyRecord(row));
+  });
+
+  app.delete("/api/admin/companies/:id", requireAuth, requireAdmin, requireDocumentId, (req, res) => {
+    const company = db.prepare(`${companyQuery} WHERE c.id = ?`).get(req.params.id);
+    if (!company) return res.status(404).json({ error: "Company not found." });
+    if (company.jobCount || company.hrCount || company.inviteCount || company.applicationCount) {
+      return res.status(409).json({
+        error: "This company has linked jobs, HR accounts, invitations, or applications. Archive it instead.",
+      });
+    }
+    db.prepare("DELETE FROM companies WHERE id = ?").run(req.params.id);
+    return res.status(204).end();
   });
 
   app.get("/api/categories", requireAuth, (req, res) => {
@@ -711,19 +964,23 @@ function createApp({
     const clauses = [];
     const values = [];
     if (!isAdmin || (status && status !== "all")) {
-      clauses.push("status = ?");
+      clauses.push("i.status = ?");
       values.push(isAdmin ? status || "open" : "open");
     }
     if (req.query.categoryId) {
-      clauses.push("category_id = ?");
+      clauses.push("i.category_id = ?");
       values.push(String(req.query.categoryId));
     }
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
     const rows = db.prepare(`
-      SELECT id, title, organization, category_id AS categoryId, description, location,
-             requirements, application_url AS applicationUrl, deadline, status,
-             created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
-      FROM internships ${where} ORDER BY created_at DESC LIMIT ?
+      SELECT i.id, i.title, i.organization, i.company_id AS companyId,
+             i.category_id AS categoryId, c.name AS category, i.description, i.location,
+             i.requirements, i.application_url AS applicationUrl, i.deadline, i.status,
+             i.created_by AS createdBy, i.created_at AS createdAt, i.updated_at AS updatedAt
+      FROM internships i
+      JOIN categories c ON c.id = i.category_id
+      ${where}
+      ORDER BY i.created_at DESC LIMIT ?
     `).all(...values, limit);
     return res.json({ internships: rows.map(internshipRecord) });
   });
@@ -733,18 +990,21 @@ function createApp({
     if (validated.error) return res.status(400).json({ error: validated.error });
     const category = db.prepare("SELECT id FROM categories WHERE id = ?").get(validated.value.categoryId);
     if (!category) return res.status(400).json({ error: "categoryId must refer to an existing category." });
+    const company = findOrCreateActiveCompany(db, validated.value.organization);
+    if (!company) return res.status(409).json({ error: "Archived companies cannot be used for new jobs." });
     const id = randomUUID();
     const timestamp = new Date().toISOString();
     const value = validated.value;
     db.prepare(`
       INSERT INTO internships (
-        id, title, organization, category_id, description, location, requirements,
+        id, title, organization, company_id, category_id, description, location, requirements,
         application_url, deadline, status, created_by, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id,
       value.title,
-      value.organization,
+      company.name,
+      company.id,
       value.categoryId,
       value.description,
       value.location || "",
@@ -757,20 +1017,22 @@ function createApp({
       timestamp
     );
     const row = db.prepare(`
-      SELECT id, title, organization, category_id AS categoryId, description, location,
-             requirements, application_url AS applicationUrl, deadline, status,
-             created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
-      FROM internships WHERE id = ?
+      SELECT i.id, i.title, i.organization, i.company_id AS companyId,
+             i.category_id AS categoryId, c.name AS category, i.description, i.location,
+             i.requirements, i.application_url AS applicationUrl, i.deadline, i.status,
+             i.created_by AS createdBy, i.created_at AS createdAt, i.updated_at AS updatedAt
+      FROM internships i JOIN categories c ON c.id = i.category_id WHERE i.id = ?
     `).get(id);
     return res.status(201).json(internshipRecord(row));
   });
 
   app.get("/api/internships/:id", requireAuth, requireDocumentId, (req, res) => {
     const row = db.prepare(`
-      SELECT id, title, organization, category_id AS categoryId, description, location,
-             requirements, application_url AS applicationUrl, deadline, status,
-             created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
-      FROM internships WHERE id = ?
+      SELECT i.id, i.title, i.organization, i.company_id AS companyId,
+             i.category_id AS categoryId, c.name AS category, i.description, i.location,
+             i.requirements, i.application_url AS applicationUrl, i.deadline, i.status,
+             i.created_by AS createdBy, i.created_at AS createdAt, i.updated_at AS updatedAt
+      FROM internships i JOIN categories c ON c.id = i.category_id WHERE i.id = ?
     `).get(req.params.id);
     if (!row || (req.user.role !== "admin" && row.status !== "open")) {
       return res.status(404).json({ error: "Internship not found." });
@@ -792,11 +1054,11 @@ function createApp({
       scopeClauses.push("a.user_id = ?");
       scopeValues.push(req.user.uid);
     } else if (req.user.role === "hr") {
-      if (!req.user.organization) {
+      if (!req.user.companyId) {
         return res.status(403).json({ error: "This HR account is not assigned to a company." });
       }
-      scopeClauses.push("a.organization = ? COLLATE NOCASE");
-      scopeValues.push(req.user.organization);
+      scopeClauses.push("a.company_id = ?");
+      scopeValues.push(req.user.companyId);
     } else if (req.user.role !== "admin") {
       return res.status(403).json({ error: "You may not view applications." });
     }
@@ -853,21 +1115,12 @@ function createApp({
     }
 
     const internship = db.prepare(`
-      SELECT i.id, i.title, i.organization, c.name AS category, i.status
+      SELECT i.id, i.title, i.organization, i.company_id AS companyId, c.name AS category, i.status
       FROM internships i
       JOIN categories c ON c.id = i.category_id
       WHERE i.id = ?
     `).get(validated.value.internshipId);
-    const sampleInternship = internship
-      ? null
-      : internshipCatalog.find((item) => item.id === validated.value.internshipId);
-    const listing = internship || (sampleInternship && {
-      id: sampleInternship.id,
-      title: sampleInternship.title,
-      organization: sampleInternship.company,
-      category: sampleInternship.category,
-      status: "open",
-    });
+    const listing = internship;
 
     if (!listing) {
       return res.status(404).json({ error: "Internship not found." });
@@ -897,10 +1150,10 @@ function createApp({
 
       const result = db.prepare(`
         INSERT INTO applications (
-          id, user_id, internship_id, internship_title, organization, category,
+          id, user_id, internship_id, internship_title, organization, company_id, category,
           status, resume_storage_key, resume_file_name, resume_mime_type, resume_size,
           applied_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, 'Applied', ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Applied', ?, ?, ?, ?, ?, ?)
         ON CONFLICT (user_id, internship_id) DO NOTHING
       `).run(
         applicationId,
@@ -908,6 +1161,7 @@ function createApp({
         listing.id,
         listing.title,
         listing.organization,
+        listing.companyId,
         listing.category,
         resumeStorageKey,
         resume ? safeResumeFileName(resume.originalname, path.extname(resume.originalname).toLowerCase()) : null,
@@ -948,7 +1202,7 @@ function createApp({
       return res.status(403).json({ error: "Resume access is not available for this account." });
     }
     const application = db.prepare(`
-      SELECT user_id AS userId, organization,
+      SELECT user_id AS userId, company_id AS companyId,
              resume_storage_key AS resumeStorageKey, resume_file_name AS resumeFileName
       FROM applications WHERE id = ?
     `).get(req.params.id);
@@ -957,7 +1211,7 @@ function createApp({
     }
     const isOwner = req.user.role === "user" && application.userId === req.user.uid;
     const isAssignedHR = req.user.role === "hr" &&
-      application.organization.toLowerCase() === String(req.user.organization || "").toLowerCase();
+      application.companyId === req.user.companyId;
     if (!isOwner && !isAssignedHR) {
       return res.status(404).json({ error: "Resume not found." });
     }
@@ -980,13 +1234,13 @@ function createApp({
     if (validated.error) {
       return res.status(400).json({ error: validated.error });
     }
-    const existing = db.prepare("SELECT id, organization FROM applications WHERE id = ?").get(req.params.id);
+    const existing = db.prepare("SELECT id, company_id AS companyId FROM applications WHERE id = ?").get(req.params.id);
     if (!existing) {
       return res.status(404).json({ error: "Application not found." });
     }
     if (
       req.user.role === "hr" &&
-      existing.organization.toLowerCase() !== String(req.user.organization || "").toLowerCase()
+      existing.companyId !== req.user.companyId
     ) {
       return res.status(404).json({ error: "Application not found." });
     }
@@ -1008,27 +1262,47 @@ function createApp({
   app.patch("/api/internships/:id", requireAuth, requireAdmin, requireDocumentId, (req, res) => {
     const validated = validateInternship(req.body, true);
     if (validated.error) return res.status(400).json({ error: validated.error });
-    const existing = db.prepare("SELECT id FROM internships WHERE id = ?").get(req.params.id);
+    const existing = db.prepare("SELECT id, company_id AS companyId FROM internships WHERE id = ?").get(req.params.id);
     if (!existing) return res.status(404).json({ error: "Internship not found." });
     if (validated.value.categoryId) {
       const category = db.prepare("SELECT id FROM categories WHERE id = ?").get(validated.value.categoryId);
       if (!category) return res.status(400).json({ error: "categoryId must refer to an existing category." });
     }
     const fields = { ...validated.value };
+    if (fields.organization) {
+      const company = findOrCreateActiveCompany(db, fields.organization);
+      if (!company) return res.status(400).json({ error: "organization must match an active company." });
+      fields.organization = company.name;
+      fields.companyId = company.id;
+    } else if (fields.status === "open") {
+      const company = db.prepare("SELECT status FROM companies WHERE id = ?").get(existing.companyId);
+      if (!company || company.status !== "active") {
+        return res.status(409).json({ error: "An internship cannot be opened while its company is archived." });
+      }
+    }
     if (fields.requirements) fields.requirements = JSON.stringify(fields.requirements);
     updateRecord(db, "internships", req.params.id, fields, internshipColumns, { updated_at: new Date().toISOString() });
     const row = db.prepare(`
-      SELECT id, title, organization, category_id AS categoryId, description, location,
-             requirements, application_url AS applicationUrl, deadline, status,
-             created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt
-      FROM internships WHERE id = ?
+      SELECT i.id, i.title, i.organization, i.company_id AS companyId,
+             i.category_id AS categoryId, c.name AS category, i.description, i.location,
+             i.requirements, i.application_url AS applicationUrl, i.deadline, i.status,
+             i.created_by AS createdBy, i.created_at AS createdAt, i.updated_at AS updatedAt
+      FROM internships i JOIN categories c ON c.id = i.category_id WHERE i.id = ?
     `).get(req.params.id);
     return res.json(internshipRecord(row));
   });
 
   app.delete("/api/internships/:id", requireAuth, requireAdmin, requireDocumentId, (req, res) => {
+    const existing = db.prepare("SELECT id FROM internships WHERE id = ?").get(req.params.id);
+    if (!existing) return res.status(404).json({ error: "Internship not found." });
+    const applications = db.prepare("SELECT COUNT(*) AS count FROM applications WHERE internship_id = ?")
+      .get(req.params.id).count;
+    if (applications) {
+      db.prepare("UPDATE internships SET status = 'closed', updated_at = ? WHERE id = ?")
+        .run(new Date().toISOString(), req.params.id);
+      return res.json({ archived: true, applicationCount: applications });
+    }
     const result = db.prepare("DELETE FROM internships WHERE id = ?").run(req.params.id);
-    if (result.changes === 0) return res.status(404).json({ error: "Internship not found." });
     return res.status(204).end();
   });
 

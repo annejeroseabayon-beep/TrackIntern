@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { randomBytes } = require("node:crypto");
+const { randomBytes, randomUUID } = require("node:crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -13,7 +13,7 @@ const {
   pruneBackups,
   scheduleDailyBackups,
 } = require("../scripts/backup");
-const { hashToken } = require("../auth");
+const { hashToken, issueTokens } = require("../auth");
 
 let db;
 let server;
@@ -80,13 +80,24 @@ async function loginAdmin(username, password = "password123") {
 
 function createHRInvite(organization) {
   const inviteCode = randomBytes(32).toString("base64url");
+  let company = db.prepare("SELECT id, name FROM companies WHERE name = ? COLLATE NOCASE").get(organization);
+  if (!company) {
+    const now = new Date().toISOString();
+    const id = randomUUID();
+    db.prepare(`
+      INSERT INTO companies (id, name, status, created_at, updated_at)
+      VALUES (?, ?, 'active', ?, ?)
+    `).run(id, organization, now, now);
+    company = { id, name: organization };
+  }
   db.prepare(`
-    INSERT INTO hr_invites (id, token_hash, organization, expires_at, created_at)
-    VALUES (?, ?, ?, ?, ?)
+    INSERT INTO hr_invites (id, token_hash, organization, company_id, expires_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?)
   `).run(
     `invite-${organization}-${randomBytes(4).toString("hex")}`,
     hashToken(inviteCode),
-    organization,
+    company.name,
+    company.id,
     Date.now() + (7 * 24 * 60 * 60 * 1000),
     new Date().toISOString()
   );
@@ -291,7 +302,8 @@ test("stores categories and internships in SQLite while enforcing listing permis
     headers: { Cookie: user.cookieHeader },
   });
   assert.equal(userListings.status, 200);
-  assert.equal((await userListings.json()).internships.length, 1);
+  const availableInternships = (await userListings.json()).internships;
+  assert.ok(availableInternships.some((item) => item.id === internship.id));
 
   const closed = await fetch(`${baseUrl}/api/internships/${internship.id}`, {
     method: "PATCH",
@@ -386,6 +398,137 @@ test("lets students apply once and restricts application review to administrator
     headers: { Cookie: admin.cookieHeader },
   });
   assert.equal(invalidOffset.status, 400);
+});
+
+test("admin deactivates unused intern accounts and blocks deletion when activity exists", async () => {
+  const unused = await register("unusedintern");
+  const unusedTokens = issueTokens(db, unused.uid);
+  const unusedSession = {
+    cookieHeader: `trackintern_access=${unusedTokens.idToken}; trackintern_refresh=${unusedTokens.refreshToken}`,
+  };
+
+  const forbidden = await fetch(`${baseUrl}/api/admin/users`, {
+    headers: { Cookie: user.cookieHeader },
+  });
+  assert.equal(forbidden.status, 403);
+
+  const listingResponse = await fetch(`${baseUrl}/api/admin/users?limit=100`, {
+    headers: { Cookie: admin.cookieHeader },
+  });
+  assert.equal(listingResponse.status, 200);
+  const listing = await listingResponse.json();
+  assert.ok(listing.users.some((entry) => entry.uid === unused.uid));
+  assert.ok(listing.users.every((entry) => entry.uid !== admin.uid && entry.uid !== hr.uid));
+
+  const deactivated = await fetch(`${baseUrl}/api/admin/users/${unused.uid}`, {
+    method: "PATCH",
+    headers: {
+      Cookie: admin.cookieHeader,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ isActive: false }),
+  });
+  assert.equal(deactivated.status, 200);
+  const blockedSession = await fetch(`${baseUrl}/api/auth/me`, {
+    headers: { Cookie: unusedSession.cookieHeader },
+  });
+  assert.equal(blockedSession.status, 401);
+  const reactivated = await fetch(`${baseUrl}/api/admin/users/${unused.uid}`, {
+    method: "PATCH",
+    headers: {
+      Cookie: admin.cookieHeader,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ isActive: true }),
+  });
+  assert.equal(reactivated.status, 200);
+  const deleted = await fetch(`${baseUrl}/api/admin/users/${unused.uid}`, {
+    method: "DELETE",
+    headers: { Cookie: admin.cookieHeader },
+  });
+  assert.equal(deleted.status, 204);
+
+  const protectedDelete = await fetch(`${baseUrl}/api/admin/users/${user.uid}`, {
+    method: "DELETE",
+    headers: { Cookie: admin.cookieHeader },
+  });
+  assert.equal(protectedDelete.status, 409);
+});
+
+test("admin archives jobs and companies that have application records", async () => {
+  const categoryResponse = await postJson("/api/categories", { name: "Admin Test" }, admin);
+  const category = await categoryResponse.json();
+  const unusedCompanyResponse = await postJson("/api/admin/companies", { name: "Unused Company" }, admin);
+  const unusedCompany = await unusedCompanyResponse.json();
+  const unusedJobResponse = await postJson("/api/internships", {
+    title: "Unused Job",
+    organization: unusedCompany.name,
+    categoryId: category.id,
+    description: "A listing with no applicants.",
+  }, admin);
+  const unusedJob = await unusedJobResponse.json();
+  const deleteUnusedJob = await fetch(`${baseUrl}/api/internships/${unusedJob.id}`, {
+    method: "DELETE",
+    headers: { Cookie: admin.cookieHeader },
+  });
+  assert.equal(deleteUnusedJob.status, 204);
+  const deleteUnusedCompany = await fetch(`${baseUrl}/api/admin/companies/${unusedCompany.id}`, {
+    method: "DELETE",
+    headers: { Cookie: admin.cookieHeader },
+  });
+  assert.equal(deleteUnusedCompany.status, 204);
+
+  const companyResponse = await postJson("/api/admin/companies", { name: "Admin Test Company" }, admin);
+  assert.equal(companyResponse.status, 201);
+  const company = await companyResponse.json();
+  const jobResponse = await postJson("/api/internships", {
+    title: "Admin Test Internship",
+    organization: company.name,
+    categoryId: category.id,
+    description: "A listing used to test admin archival.",
+  }, admin);
+  assert.equal(jobResponse.status, 201);
+  const job = await jobResponse.json();
+
+  const applicationResponse = await postJson("/api/applications", { internshipId: job.id }, user);
+  assert.equal(applicationResponse.status, 201);
+
+  const deleteJob = await fetch(`${baseUrl}/api/internships/${job.id}`, {
+    method: "DELETE",
+    headers: { Cookie: admin.cookieHeader },
+  });
+  assert.equal(deleteJob.status, 200);
+  assert.equal((await deleteJob.json()).archived, true);
+
+  const archivedApplicationTarget = await postJson("/api/applications", { internshipId: job.id }, outsider);
+  assert.equal(archivedApplicationTarget.status, 409);
+
+  const rejectCompanyDelete = await fetch(`${baseUrl}/api/admin/companies/${company.id}`, {
+    method: "DELETE",
+    headers: { Cookie: admin.cookieHeader },
+  });
+  assert.equal(rejectCompanyDelete.status, 409);
+
+  const archiveCompany = await fetch(`${baseUrl}/api/admin/companies/${company.id}`, {
+    method: "PATCH",
+    headers: {
+      Cookie: admin.cookieHeader,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ status: "archived" }),
+  });
+  assert.equal(archiveCompany.status, 200);
+  assert.equal((await archiveCompany.json()).status, "archived");
+
+  const reopenArchivedJob = await fetch(`${baseUrl}/api/internships/${job.id}`, {
+    method: "PATCH",
+    headers: {
+      Cookie: admin.cookieHeader,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ status: "open" }),
+  });
+  assert.equal(reopenArchivedJob.status, 409);
 });
 
 test("HR reviews only assigned-company applications and authorized resumes", async () => {
@@ -799,7 +942,7 @@ test("migrates existing email accounts to usernames without losing email or rela
     assert.equal(migrated.prepare("SELECT password_hash FROM users WHERE id = ?").get("user-a").password_hash, "hash-a");
     assert.equal(migrated.prepare("SELECT COUNT(*) AS count FROM attendance").get().count, 1);
     assert.deepEqual(migrated.prepare("PRAGMA foreign_key_check").all(), []);
-    assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 5);
+    assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 6);
     migrated.prepare(`
       INSERT INTO users (id, username, password_hash, role, organization, created_at, updated_at)
       VALUES ('hr-user', 'hr_user', 'hash', 'hr', 'Company', 'created', 'updated')
@@ -836,7 +979,7 @@ test("adds the email column to an existing username database", () => {
       const oldUser = migrated.prepare("SELECT username, email FROM users WHERE id = ?").get("old-user");
       assert.equal(oldUser.username, "old_user");
       assert.equal(oldUser.email, null);
-      assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 5);
+      assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 6);
       migrated.prepare(`
         INSERT INTO users (id, username, email, password_hash, created_at, updated_at)
         VALUES ('new-user', 'new_user', 'new@example.com', 'stored-hash', 'created', 'updated')
@@ -845,6 +988,73 @@ test("adds the email column to an existing username database", () => {
         INSERT INTO users (id, username, email, password_hash, created_at, updated_at)
         VALUES ('duplicate-email', 'another_user', 'NEW@example.com', 'stored-hash', 'created', 'updated')
       `).run(), /UNIQUE constraint failed/);
+    } finally {
+      migrated.close();
+    }
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("migrates organization names to company links and activates legacy intern accounts", () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "trackintern-company-migration-"));
+  const databasePath = path.join(directory, "legacy.sqlite");
+  try {
+    const legacy = new DatabaseSync(databasePath);
+    legacy.exec(`
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY, username TEXT NOT NULL UNIQUE, email TEXT,
+        password_hash TEXT NOT NULL, display_name TEXT NOT NULL DEFAULT '',
+        role TEXT NOT NULL CHECK (role IN ('user', 'admin', 'hr')), organization TEXT,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE categories (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '',
+        created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE internships (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, organization TEXT NOT NULL,
+        category_id TEXT NOT NULL, description TEXT NOT NULL, location TEXT NOT NULL DEFAULT '',
+        requirements TEXT NOT NULL DEFAULT '[]', application_url TEXT, deadline TEXT,
+        status TEXT NOT NULL DEFAULT 'open', created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+      );
+      CREATE TABLE applications (
+        id TEXT PRIMARY KEY, user_id TEXT NOT NULL, internship_id TEXT NOT NULL,
+        internship_title TEXT NOT NULL, organization TEXT NOT NULL, category TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'Applied', resume_storage_key TEXT, resume_file_name TEXT,
+        resume_mime_type TEXT, resume_size INTEGER, applied_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+        UNIQUE (user_id, internship_id)
+      );
+      CREATE TABLE hr_invites (
+        id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, organization TEXT NOT NULL,
+        expires_at INTEGER NOT NULL, created_at TEXT NOT NULL, used_at TEXT, used_by TEXT
+      );
+      INSERT INTO users VALUES
+        ('admin-old', 'admin_old', NULL, 'hash', 'Admin', 'admin', NULL, 'created', 'updated'),
+        ('intern-old', 'intern_old', NULL, 'hash', 'Intern', 'user', NULL, 'created', 'updated'),
+        ('hr-old', 'hr_old', NULL, 'hash', 'HR', 'hr', 'Legacy Company', 'created', 'updated');
+      INSERT INTO categories VALUES ('category-old', 'IT', '', 'admin-old', 'created', 'updated');
+      INSERT INTO internships VALUES
+        ('job-old', 'Legacy job', 'Legacy Company', 'category-old', 'Description', '', '[]', NULL, NULL, 'open', 'admin-old', 'created', 'updated');
+      INSERT INTO applications VALUES
+        ('application-old', 'intern-old', 'job-old', 'Legacy job', 'Legacy Company', 'IT', 'Applied', NULL, NULL, NULL, NULL, 'created', 'updated');
+      INSERT INTO hr_invites VALUES ('invite-old', 'hash', 'Legacy Company', 9999999999999, 'created', NULL, NULL);
+      PRAGMA user_version = 5;
+    `);
+    legacy.close();
+
+    const migrated = openDatabase(databasePath);
+    try {
+      const company = migrated.prepare("SELECT id, name FROM companies WHERE name = ?").get("Legacy Company");
+      assert.ok(company);
+      assert.equal(migrated.prepare("SELECT company_id FROM users WHERE id = 'hr-old'").get().company_id, company.id);
+      assert.equal(migrated.prepare("SELECT company_id FROM internships WHERE id = 'job-old'").get().company_id, company.id);
+      assert.equal(migrated.prepare("SELECT company_id FROM applications WHERE id = 'application-old'").get().company_id, company.id);
+      assert.equal(migrated.prepare("SELECT company_id FROM hr_invites WHERE id = 'invite-old'").get().company_id, company.id);
+      assert.equal(migrated.prepare("SELECT is_active FROM users WHERE id = 'intern-old'").get().is_active, 1);
+      assert.deepEqual(migrated.prepare("PRAGMA foreign_key_check").all(), []);
+      assert.equal(migrated.prepare("PRAGMA user_version").get().user_version, 6);
     } finally {
       migrated.close();
     }

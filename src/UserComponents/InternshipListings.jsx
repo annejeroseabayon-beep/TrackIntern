@@ -5,10 +5,10 @@ export const filterInternships = (jobs, search) => {
 
     return jobs.filter((job) => [
         job.title,
-        job.company,
+        job.company || job.organization,
         job.category,
         job.location,
-        ...job.tags,
+        ...(job.tags || job.requirements || []),
     ].join(' ').toLowerCase().includes(query));
 };
 
@@ -26,10 +26,10 @@ const InternshipListings = ({
                     <span className="job-category">{job.category}</span>
                 </div>
                 <h3>{job.title}</h3>
-                <p className="job-company">{job.company}</p>
+                <p className="job-company">{job.company || job.organization}</p>
                 <p className="job-description">{job.description}</p>
                 <div className="job-tags">
-                    {job.tags.map((tag) => <span key={tag}>{tag}</span>)}
+                {(job.tags || job.requirements || []).map((tag) => <span key={tag}>{tag}</span>)}
                 </div>
                 {onApply && (
                     <div className="job-application-action">

@@ -60,10 +60,10 @@ function issueTokens(db, userId) {
 function authenticateToken(db, token) {
   return db.prepare(`
     SELECT u.id AS uid, u.username, u.email, u.display_name AS displayName, u.role,
-           u.organization
+           u.organization, u.company_id AS companyId, u.is_active AS isActive
     FROM sessions s
     JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = ? AND s.expires_at > ?
+    WHERE s.token_hash = ? AND s.expires_at > ? AND u.is_active = 1
   `).get(hashToken(token), Date.now());
 }
 
@@ -72,10 +72,10 @@ function rotateRefreshToken(db, refreshToken) {
   const session = db.prepare(`
     SELECT s.user_id AS userId, s.refresh_expires_at AS refreshExpiresAt,
            u.id AS uid, u.username, u.email, u.display_name AS displayName, u.role,
-           u.organization
+           u.organization, u.company_id AS companyId
     FROM sessions s
     JOIN users u ON u.id = s.user_id
-    WHERE s.refresh_hash = ?
+    WHERE s.refresh_hash = ? AND u.is_active = 1
   `).get(hashToken(refreshToken));
 
   if (!session) return null;
@@ -106,6 +106,7 @@ function rotateRefreshToken(db, refreshToken) {
       displayName: session.displayName,
       role: session.role,
       organization: session.organization,
+      companyId: session.companyId,
     },
     tokens: { ...tokens, expiresIn: String(ID_TOKEN_LIFETIME_MS / 1000) },
   };

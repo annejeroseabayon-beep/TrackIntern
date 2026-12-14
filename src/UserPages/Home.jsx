@@ -1,10 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
-import AccountancyInternship, { accountancyInternships } from "../UserComponents/AccountancyInternship";
-import Categories from "../UserComponents/Categories";
-import CEInternship, { civilEngineeringInternships } from "../UserComponents/CEInternship";
-import HmInternship, { hospitalityInternships } from "../UserComponents/HmInternship";
-import ItInternship, { itInternships } from "../UserComponents/ItInternship";
+import Categories, { courseOptions } from "../UserComponents/Categories";
 import { filterInternships } from "../UserComponents/InternshipListings";
+import InternshipListings from "../UserComponents/InternshipListings";
 import StudentLayout from "../UserComponents/StudentLayout";
 import { apiFetch } from "../api";
 import "./Home.css";
@@ -27,15 +24,11 @@ async function readApplicationResponse(response, fallbackMessage) {
     return data;
 }
 
-const courses = [
-    { category: "Information Technology", Component: ItInternship, jobs: itInternships },
-    { category: "Accountancy", Component: AccountancyInternship, jobs: accountancyInternships },
-    { category: "Civil Engineering", Component: CEInternship, jobs: civilEngineeringInternships },
-    { category: "Hospitality Management", Component: HmInternship, jobs: hospitalityInternships },
-];
-
 const Home = () => {
     const [search, setSearch] = useState("");
+    const [internships, setInternships] = useState([]);
+    const [isLoadingInternships, setIsLoadingInternships] = useState(true);
+    const [internshipError, setInternshipError] = useState("");
     const [applications, setApplications] = useState([]);
     const [isLoadingApplications, setIsLoadingApplications] = useState(true);
     const [applyingId, setApplyingId] = useState("");
@@ -48,6 +41,24 @@ const Home = () => {
 
     useEffect(() => {
         let isMounted = true;
+
+        async function loadInternships() {
+            try {
+                const response = await apiFetch("/api/internships?limit=100");
+                const data = await readApplicationResponse(response, "Unable to load internships.");
+                if (!Array.isArray(data.internships)) {
+                    throw new Error("The server returned an invalid internship list.");
+                }
+                if (isMounted) {
+                    setInternships(data.internships);
+                    setInternshipError("");
+                }
+            } catch (loadError) {
+                if (isMounted) setInternshipError(loadError.message || "Unable to load internships.");
+            } finally {
+                if (isMounted) setIsLoadingInternships(false);
+            }
+        }
 
         async function loadApplications() {
             try {
@@ -69,6 +80,7 @@ const Home = () => {
             }
         }
 
+        loadInternships();
         loadApplications();
         return () => {
             isMounted = false;
@@ -120,13 +132,18 @@ const Home = () => {
         }
     }
 
-    const visibleCourses = useMemo(
-        () => courses.filter((course) => category === "All fields" || course.category === category),
-        [category]
-    );
-    const visibleJobCount = visibleCourses.reduce(
-        (count, course) => count + filterInternships(course.jobs, search).length,
-        0
+    const categoryOptions = useMemo(() => {
+        const categories = [...new Set(internships.map((internship) => internship.category).filter(Boolean))];
+        return [
+            courseOptions[0],
+            ...categories.map((name) => ({ value: name, label: name })),
+        ];
+    }, [internships]);
+    const visibleInternships = useMemo(
+        () => filterInternships(internships, search).filter(
+            (internship) => category === "All fields" || internship.category === category
+        ),
+        [category, internships, search]
     );
 
     return (
@@ -143,7 +160,7 @@ const Home = () => {
                             onChange={(event) => setSearch(event.target.value)}
                         />
                     </label>
-                    <Categories value={category} onChange={setCategory} />
+                    <Categories value={category} onChange={setCategory} options={categoryOptions} />
                 </div>
 
                 <div className="jobs-section-heading">
@@ -157,21 +174,21 @@ const Home = () => {
                     <p className="jobs-application-error" role="alert">{applicationError}</p>
                 )}
 
-                {visibleJobCount > 0 ? (
-                    visibleCourses.map(({ category: courseCategory, Component }) => (
-                        <Component
-                            key={courseCategory}
-                            search={search}
-                            appliedIds={appliedIds}
-                            applyingId={applyingId}
-                            isLoadingApplications={isLoadingApplications}
-                            onApply={applyToInternship}
-                        />
-                    ))
+                {internshipError && <p className="jobs-application-error" role="alert">{internshipError}</p>}
+                {isLoadingInternships ? (
+                    <p role="status">Loading internships...</p>
+                ) : visibleInternships.length > 0 ? (
+                    <InternshipListings
+                        jobs={visibleInternships}
+                        appliedIds={appliedIds}
+                        applyingId={applyingId}
+                        isLoadingApplications={isLoadingApplications}
+                        onApply={applyToInternship}
+                    />
                 ) : (
                     <div className="jobs-empty">
                         <span aria-hidden="true">⌕</span>
-                        <h3>No sample internships found</h3>
+                        <h3>No internships found</h3>
                         <p>Try a different search or choose another field.</p>
                     </div>
                 )}
@@ -185,7 +202,7 @@ const Home = () => {
                         aria-labelledby="application-dialog-title"
                     >
                         <h2 id="application-dialog-title">Apply to {pendingApplication.title}</h2>
-                        <p>{pendingApplication.company}</p>
+                        <p>{pendingApplication.organization || pendingApplication.company}</p>
                         <form onSubmit={submitApplication}>
                             <label htmlFor="application-resume">Resume (optional)</label>
                             <input
